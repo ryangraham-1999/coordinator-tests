@@ -245,27 +245,20 @@ class PhotoAttachTest {
             // Press, hold (the events carry the time of a long press), drag two places to the right, release. Done in steps so a failure
             // says how far the gesture got.
             val node = compose.onNodeWithTag("photo:${before[0]}")
-            val x0 = node.fetchSemanticsNode().positionInRoot.x
-            node.performTouchInput { down(center) }
-            // The hold: the test clock runs past the long press time, and so does the real clock (a pointer-input timer can follow either).
-            compose.mainClock.advanceTimeBy(1_000)
-            val heldFrom = System.nanoTime()
-            compose.waitUntil(ScreenTestSupport.WAIT_MS) { System.nanoTime() - heldFrom > 700_000_000L }
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput {
+            node.performTouchInput {
+                down(center)
                 advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
                 moveBy(Offset(width, 0f))
+                moveBy(Offset(width, 0f))
+                up()
             }
-            val x1 = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().positionInRoot.x
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { moveBy(Offset(width, 0f)) }
-            val x2 = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().positionInRoot.x
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { up() }
             val expected = listOf(before[1], before[2], before[0], before[3])
             try {
                 compose.waitLabelled("the new order") { container.repository().photosForFinding(ids.finding).map { it.id } == expected }
             } catch (e: AssertionError) {
                 val now = container.repository().photosForFinding(ids.finding).map { before.indexOf(it.id) }
                 val errors = compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes().size
-                throw AssertionError("order is now $now (wanted [1, 2, 0, 3]); photo 0 x: start $x0, after first move $x1, after second $x2 (width $width); error nodes $errors")
+                throw AssertionError("order is now $now (wanted [1, 2, 0, 3]); error nodes $errors")
             }
             TestHooks.reopen()
             assertEquals(expected, container.repository().photosForFinding(ids.finding).map { it.id })
