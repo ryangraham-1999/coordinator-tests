@@ -3,7 +3,8 @@ package com.streamlinemyjob.inspect.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,7 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -58,26 +62,45 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                     .padding(4.dp)
                     .testTag("photo:${item.id}")
                     .pointerInput(item.id, index, items.size) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                draggingId = item.id
-                                dragX = 0f
-                            },
-                            onDrag = { change, amount ->
+                        val longPress = viewConfiguration.longPressTimeoutMillis
+                        val slop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            // Phase 1: held still long enough (by the clock, or by the time the events themselves carry). A move beyond the
+                            // touch slop before that is a scroll of the strip, which is left to it.
+                            var ended = false
+                            withTimeoutOrNull(longPress) {
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                    if (change == null || change.changedToUpIgnoreConsumed()) {
+                                        ended = true
+                                        return@withTimeoutOrNull
+                                    }
+                                    if (change.uptimeMillis - down.uptimeMillis >= longPress) {
+                                        dragX += change.positionChange().x
+                                        change.consume()
+                                        return@withTimeoutOrNull
+                                    }
+                                    if ((change.position - down.position).getDistance() > slop) {
+                                        ended = true
+                                        return@withTimeoutOrNull
+                                    }
+                                }
+                            }
+                            if (ended) return@awaitEachGesture
+                            draggingId = item.id
+                            // Phase 2: dragged until released.
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                if (change == null || change.changedToUpIgnoreConsumed()) break
+                                dragX += change.positionChange().x
                                 change.consume()
-                                dragX += amount.x
-                            },
-                            onDragEnd = {
-                                val to = (index + (dragX / itemPx).roundToInt()).coerceIn(0, items.size - 1)
-                                draggingId = null
-                                dragX = 0f
-                                if (to != index) onMove(item.id, to)
-                            },
-                            onDragCancel = {
-                                draggingId = null
-                                dragX = 0f
-                            },
-                        )
+                            }
+                            val to = (index + (dragX / itemPx).roundToInt()).coerceIn(0, items.size - 1)
+                            draggingId = null
+                            dragX = 0f
+                            if (to != index) onMove(item.id, to)
+                        }
                     },
             ) {
                 if (item.thumbnail != null) {

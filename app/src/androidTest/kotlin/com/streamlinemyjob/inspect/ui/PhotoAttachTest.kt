@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -239,13 +238,14 @@ class PhotoAttachTest {
             before.forEach { compose.waitForTag("photo:$it") }
             val width = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().size.width.toFloat()
             // The first photo is held and dragged two places to the right: A B C D -> B C A D.
-            // Held long enough for the long press to fire (the test clock must run for that, so the gesture is in two calls), then dragged.
-            val longPress = 400L // the long press timeout is 400 ms
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { down(center) }
-            compose.mainClock.advanceTimeBy(longPress + 400)
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { moveBy(Offset(width, 0f)) }
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { moveBy(Offset(width, 0f)) }
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { up() }
+            // Press, hold (the events carry the time of a long press), drag two places to the right, release.
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput {
+                down(center)
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
+                moveBy(Offset(width, 0f))
+                moveBy(Offset(width, 0f))
+                up()
+            }
             val expected = listOf(before[1], before[2], before[0], before[3])
             compose.waitLabelled("the new order") { container.repository().photosForFinding(ids.finding).map { it.id } == expected }
             TestHooks.reopen()
@@ -386,7 +386,11 @@ class PhotoAttachTest {
                 compose.waitForTag("finding-row:$id")
                 val marks = compose.onAllNodes(hasTestTag("finding-photos:$id"), useUnmergedTree = true).fetchSemanticsNodes()
                 assertEquals("mark on $id", if (n == 0) 0 else 1, marks.size)
-                if (n > 0) compose.onNodeWithTag("finding-photos:$id", useUnmergedTree = true).assertTextContains("$n")
+                if (n > 0) {
+                    val shown = compose.onNodeWithTag("finding-photos:$id", useUnmergedTree = true).fetchSemanticsNode()
+                        .config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+                    assertTrue("mark on $id says \"$shown\", expected $n photos (db says ${container.repository().photoCount(id)})", shown?.endsWith(" $n") == true)
+                }
             }
             // The drawing shows no photo mark: the finding editor has the strip and the count, and no `finding-photos` mark.
             compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("finding-row:${ids.finding}"))
