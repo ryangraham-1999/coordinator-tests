@@ -49,6 +49,10 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
         private set
     var findings by mutableStateOf<List<ResolvedFinding>>(emptyList())
         private set
+
+    /** Photos per finding, for the findings that have any (4.7, C9). */
+    var photoCounts by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
     var confirmingDelete by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
         private set
@@ -89,11 +93,13 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
             val loaded = io {
                 val repository = container.repository()
                 val i = repository.inspection(inspectionId)
-                Triple(i, i?.let { repository.vehicle(it.vehicleId)?.regDisplay } ?: "", repository.resolvedFindingsForInspection(inspectionId))
+                Triple(i, i?.let { repository.vehicle(it.vehicleId)?.regDisplay } ?: "", repository.resolvedFindingsForInspection(inspectionId)) to
+                    repository.photoCountsForInspection(inspectionId)
             }
-            inspection = loaded.first
-            reg = loaded.second
-            findings = loaded.third
+            inspection = loaded.first.first
+            reg = loaded.first.second
+            findings = loaded.first.third
+            photoCounts = loaded.second
         }
     }
 
@@ -157,6 +163,10 @@ fun InspectionScreen(
                     ) {
                         Text("${index + 1}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 12.dp))
                         Text(FindingText.of(resolved.view), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        // The camera mark and the photo count (4.7, C9); the drawings show no photo mark.
+                        vm.photoCounts[resolved.finding.id]?.let {
+                            Text("\uD83D\uDCF7 $it", modifier = Modifier.padding(start = 8.dp).testTag("finding-photos:${resolved.finding.id}"))
+                        }
                         // The row's small dot icon (4.25, C23) when the finding has a dot.
                         if (resolved.finding.dotX != null) {
                             Box(Modifier.padding(start = 8.dp).size(12.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("finding-dot:${resolved.finding.id}"))

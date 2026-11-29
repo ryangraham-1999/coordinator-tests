@@ -1,0 +1,94 @@
+package com.streamlinemyjob.inspect.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+
+/** One small photo of the strip: [thumbnail] is null when the file is missing from the photo folder (4.7). */
+class PhotoItem(val id: String, val thumbnail: Bitmap?)
+
+/**
+ * The row of small photos of a finding (designs/stage-2-camera.md 4.7), in position order, each tagged `photo:<id>`; a photo whose file
+ * is missing is a grey box tagged `photo-missing:<id>`. Press and hold a photo, drag it left or right and release: [onMove] is called
+ * once, on release, with the place it was dropped (C5).
+ */
+@Composable
+fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int) -> Unit) {
+    val itemWidth = 80.dp
+    val itemPx = with(LocalDensity.current) { itemWidth.toPx() }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    Row(Modifier.horizontalScroll(rememberScrollState()).testTag("photo-strip")) {
+        items.forEachIndexed { index, item ->
+            val dragging = draggingId == item.id
+            Box(
+                Modifier
+                    .size(itemWidth)
+                    .zIndex(if (dragging) 1f else 0f)
+                    .offset { IntOffset(if (dragging) dragX.roundToInt() else 0, 0) }
+                    .padding(4.dp)
+                    .testTag("photo:${item.id}")
+                    .pointerInput(item.id, index, items.size) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                draggingId = item.id
+                                dragX = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragX += amount.x
+                            },
+                            onDragEnd = {
+                                val to = (index + (dragX / itemPx).roundToInt()).coerceIn(0, items.size - 1)
+                                draggingId = null
+                                dragX = 0f
+                                if (to != index) onMove(item.id, to)
+                            },
+                            onDragCancel = {
+                                draggingId = null
+                                dragX = 0f
+                            },
+                        )
+                    },
+            ) {
+                if (item.thumbnail != null) {
+                    Image(item.thumbnail.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clipToBounds())
+                } else {
+                    Box(
+                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant).testTag("photo-missing:${item.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Missing", style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+        }
+    }
+}

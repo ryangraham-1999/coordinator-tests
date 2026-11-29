@@ -120,6 +120,9 @@ object RepoCodes {
     /** 4.5: the file or the row could not be written; the detail is the exception's class. */
     const val PHOTO_WRITE = "PHOTO_WRITE"
 
+    /** 4.5, 4.7: the camera did not hand back a shot (the capture failed); nothing is saved. */
+    const val CAMERA_CAPTURE = "CAMERA_CAPTURE"
+
     /** 4.5: `movePhoto` to a position outside 0..n-1. */
     const val PHOTO_POSITION = "PHOTO_POSITION"
 

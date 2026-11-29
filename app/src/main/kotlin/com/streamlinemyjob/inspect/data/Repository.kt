@@ -502,6 +502,23 @@ class Repository(
 
     fun photoCount(findingId: String): Int = photos.countForFinding(findingId)
 
+    /** How many photos each finding of the inspection has, for the findings that have any (4.7, C9). */
+    fun photoCountsForInspection(inspectionId: String): Map<String, Int> =
+        photos.countsForInspection(inspectionId).associate { it.findingId to it.n }
+
+    /**
+     * What the stamp on a new photo of the finding says (4.13): the reg as typed, the inspection's date and the area's list and
+     * value names as they are now, without "(removed)" marks; null if the finding does not exist.
+     */
+    fun stampInfo(findingId: String): com.streamlinemyjob.inspect.photo.PhotoEncoder.StampInfo? = db.runInTransaction<com.streamlinemyjob.inspect.photo.PhotoEncoder.StampInfo?> {
+        val finding = findings.get(findingId) ?: return@runInTransaction null
+        val inspection = inspections.get(finding.inspectionId) ?: return@runInTransaction null
+        val vehicle = vehicles.get(inspection.vehicleId) ?: return@runInTransaction null
+        val area = tags.getValue(finding.areaValueId) ?: return@runInTransaction null
+        val list = tags.getList(area.listId) ?: return@runInTransaction null
+        com.streamlinemyjob.inspect.photo.PhotoEncoder.StampInfo(vehicle.regDisplay, Dates.fromStored(inspection.date), list.name, area.name)
+    }
+
     /** The picked photo folder's tree URI string, or null if none is set (4.5, 4.12). */
     fun photoFolder(): String? = settings.get(AppSetting.PHOTO_FOLDER)
 
