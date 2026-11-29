@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Test documents provider (designs/stage-2-camera.md 4.1, 4.12): debug build only, so the release manifest has no provider. -->
+        <provider
+            android:name="com.streamlinemyjob.inspect.photo.TestDocumentsProvider"
+            android:authorities="${applicationId}.testdocuments"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+
+</manifest>

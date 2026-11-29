@@ -126,5 +126,6 @@ interface PhotoDao {
 interface AppSettingDao {
     @Query("SELECT value FROM app_setting WHERE `key` = :key") fun get(key: String): String?
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE) fun set(setting: AppSetting)
+    @Query("DELETE FROM app_setting WHERE `key` = :key") fun delete(key: String)
     @Query("SELECT * FROM app_setting ORDER BY `key`") fun all(): List<AppSetting>
 }

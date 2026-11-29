@@ -21,8 +21,13 @@ import kotlinx.coroutines.withContext
 
 /** A screen: a top bar with [title] and [actions], then [content] in a column. */
 @Composable
-fun ScreenFrame(title: String, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text(title) }, actions = actions) }) { padding ->
+fun ScreenFrame(
+    title: String,
+    actions: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Scaffold(modifier = modifier, topBar = { TopAppBar(title = { Text(title) }, actions = actions) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), content = content)
     }
 }

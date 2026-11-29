@@ -12,6 +12,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.Refused
 import com.streamlinemyjob.inspect.data.SettingsList
+import com.streamlinemyjob.inspect.photo.SafPhotoFolder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -39,6 +41,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** The photo folder's name (4.8), or null if none is picked yet. */
+    var folderName by mutableStateOf<String?>(null)
+        private set
+
     private var loading: Job? = null
 
     /**
@@ -47,7 +53,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun load() {
         loading?.cancel()
-        loading = viewModelScope.launch { lists = io { container.repository().settingsLists() } }
+        loading = viewModelScope.launch {
+            lists = io { container.repository().settingsLists() }
+            folderName = io { container.repository().photoFolder()?.let { SafPhotoFolder.nameOf(it) } }
+        }
     }
 
     fun typeName(text: String) {
@@ -70,10 +79,20 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit) {
+fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("storage-report")) {
+            Column(Modifier.weight(1f)) {
+                Text("Photos", style = MaterialTheme.typography.titleMedium)
+                Text(vm.folderName ?: "No photo folder picked yet", modifier = Modifier.testTag("storage-folder"))
+            }
+            TextButton(onClick = openPhotoFolder, modifier = Modifier.testTag("storage-folder-change")) {
+                Text(if (vm.folderName == null) "Pick folder" else "Change")
+            }
+        }
+        HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             OutlinedTextField(
                 value = vm.newName,

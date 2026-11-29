@@ -19,6 +19,9 @@ object Messages {
     const val LAST_DAMAGE_VALUE = "Keep at least one damage type."
     const val LAST_AREA_VALUE = "Keep at least one area to pick."
 
+    /** 4.12: a picked folder that cannot be written. */
+    const val PHOTO_FOLDER_UNUSABLE = "That folder can't be used. Pick another one."
+
     fun nameTaken(name: String) = "This list already has \"$name\"."
     fun nameTakenByRemoved(name: String) = "A removed value is called \"$name\". Restore it instead, or pick another name."
 
@@ -30,6 +33,7 @@ object Messages {
         code == RepoCodes.NAME_TAKEN_BY_REMOVED -> nameTakenByRemoved(name)
         code == RepoCodes.LAST_DAMAGE_VALUE -> LAST_DAMAGE_VALUE
         code == RepoCodes.LAST_AREA_VALUE -> LAST_AREA_VALUE
+        code == RepoCodes.PHOTO_FOLDER_UNUSABLE -> PHOTO_FOLDER_UNUSABLE
         code == Codes.REG_TAKEN -> REG_TAKEN
         code.startsWith("REG_") -> REG
         code.startsWith("MILEAGE_") -> MILEAGE

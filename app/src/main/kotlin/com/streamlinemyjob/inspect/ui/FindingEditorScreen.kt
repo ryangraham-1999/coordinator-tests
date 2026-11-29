@@ -102,6 +102,27 @@ class FindingEditorViewModel(
         private set
     var confirmingDelete by mutableStateOf(false)
 
+    /** What "Take photo" said when the photo folder was ready (the camera itself is S2.6). */
+    var photoNote by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * "Take photo" (4.7, 4.12): with no ready photo folder the folder screen opens first ([openFolder]); otherwise the camera
+     * would open (S2.6), and for now the folder in use is shown.
+     */
+    fun takePhoto(openFolder: () -> Unit) {
+        viewModelScope.launch {
+            val folder = io { container.photoFolder.isReady() }
+            if (!folder) {
+                photoNote = null
+                openFolder()
+            } else {
+                val name = io { container.repository().photoFolder()?.let { com.streamlinemyjob.inspect.photo.SafPhotoFolder.nameOf(it) } }
+                photoNote = "Photo folder ready: $name. The camera comes in the next update."
+            }
+        }
+    }
+
     fun load() {
         if (loaded) return
         viewModelScope.launch {
@@ -275,7 +296,7 @@ class FindingEditorViewModel(
 }
 
 @Composable
-fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId: String?, done: () -> Unit, startDot: Dot? = null) {
+fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId: String?, done: () -> Unit, startDot: Dot? = null, openPhotoFolder: () -> Unit = {}) {
     val vm: FindingEditorViewModel = viewModel { FindingEditorViewModel(container, inspectionId, findingId, startDot) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(
@@ -321,6 +342,11 @@ fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId
                     supportingText = { Text("${CoreText.codePoints(vm.note)}/${Rules.NOTE_MAX}") },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("note-input"),
                 )
+                if (findingId != null) {
+                    Heading("Photos")
+                    Button(onClick = { vm.takePhoto(openPhotoFolder) }, modifier = Modifier.testTag("photo-take")) { Text("Take photo") }
+                    vm.photoNote?.let { Text(it, modifier = Modifier.testTag("photo-take-note").padding(vertical = 4.dp)) }
+                }
                 ErrorText(vm.error)
                 Row(Modifier.padding(vertical = 8.dp)) {
                     Button(onClick = { vm.save(false, done) }, modifier = Modifier.testTag("save")) { Text("Save") }

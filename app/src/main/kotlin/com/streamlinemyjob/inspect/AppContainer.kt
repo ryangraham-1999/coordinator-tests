@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import com.streamlinemyjob.inspect.core.Drawing
 import com.streamlinemyjob.inspect.data.AppDatabase
+import com.streamlinemyjob.inspect.data.AppSetting
+import com.streamlinemyjob.inspect.photo.AppPhotoFolder
+import com.streamlinemyjob.inspect.photo.PhotoFolder
 import com.streamlinemyjob.inspect.data.BundledDrawing
 import com.streamlinemyjob.inspect.data.RegionLinkLoader
 import com.streamlinemyjob.inspect.data.Repository
@@ -43,6 +46,9 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     /** The bundled drawing (4.20), read once. */
     val drawing: Drawing by lazy { BundledDrawing.parseDrawing(BundledDrawing.drawingText(appContext)) }
 
+    /** The photo folder (4.12): the folder named by the saved setting, read on every call. */
+    val photoFolder: PhotoFolder by lazy { AppPhotoFolder(appContext) { database().appSettingDao().get(AppSetting.PHOTO_FOLDER) } }
+
     /** The open database, opened and seeded from the bundled seed if it is not open. */
     @Synchronized
     fun database(): AppDatabase = db ?: open(SeedLoader.bundledSeed(appContext))
@@ -51,7 +57,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     @Synchronized
     fun repository(): Repository {
         val current = database()
-        return repo ?: Repository(current, clock, drawing).also { repo = it }
+        return repo ?: Repository(current, clock, drawing, photoFolder).also { repo = it }
     }
 
     /**
@@ -74,7 +80,20 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
         RegionLinkLoader.run(opened, drawing, links)
         db = opened
         repo = null
+        sweepParts()
         return opened
+    }
+
+    /**
+     * The sweep (4.6), run once each time the database opens, if the photo folder is ready: deletes the app's own `.part`
+     * leftovers and nothing else. Nothing is shown; a folder that cannot be reached is left for the next time.
+     */
+    private fun sweepParts() {
+        try {
+            if (photoFolder.isReady()) photoFolder.sweepParts()
+        } catch (e: Exception) {
+            // not ready or not reachable now: nothing to sweep
+        }
     }
 
     /** Closes the database if it is open; the next [database] call opens it again from its file. */
