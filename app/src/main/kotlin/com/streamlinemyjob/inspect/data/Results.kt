@@ -144,3 +144,6 @@ data class ListValueItem(val id: String, val name: String)
 
 /** What the List editor shows: the list, its active values in order, and its removed values by name. */
 data class ListDetail(val list: SettingsList, val active: List<ListValueItem>, val removed: List<ListValueItem>)
+
+/** The storage report's figures (stage 2 design 4.8): see `Repository.storageFigures`. */
+data class StorageFigures(val knownFiles: Int, val knownBytes: Long, val missing: Int, val unknown: Int, val reduced: Int)

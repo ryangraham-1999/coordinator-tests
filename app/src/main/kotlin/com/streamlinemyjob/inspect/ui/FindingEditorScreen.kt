@@ -35,6 +35,7 @@ import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.Role
 import com.streamlinemyjob.inspect.core.Rules
 import com.streamlinemyjob.inspect.core.Text as CoreText
+import com.streamlinemyjob.inspect.core.DeleteText
 import com.streamlinemyjob.inspect.data.Dot
 import com.streamlinemyjob.inspect.data.OfferedList
 import com.streamlinemyjob.inspect.data.OfferedValue
@@ -101,6 +102,11 @@ class FindingEditorViewModel(
     var sameAreaQuestion by mutableStateOf<String?>(null)
         private set
     var confirmingDelete by mutableStateOf(false)
+        private set
+
+    /** How many photos the delete would remove, read when the dialog opens (4.7, C8). */
+    var deletePhotos by mutableStateOf(0)
+        private set
 
     /** The finding's photos in position order, with a small picture each (4.7); empty for a finding not saved yet. */
     var photos by mutableStateOf<List<PhotoItem>>(emptyList())
@@ -321,6 +327,18 @@ class FindingEditorViewModel(
         afterSave = null
     }
 
+    fun askDelete() {
+        val id = findingId ?: return
+        viewModelScope.launch {
+            deletePhotos = io { container.repository().photoCount(id) }
+            confirmingDelete = true
+        }
+    }
+
+    fun cancelDelete() {
+        confirmingDelete = false
+    }
+
     fun delete(deleted: () -> Unit) {
         val id = findingId ?: return
         viewModelScope.launch {
@@ -342,6 +360,7 @@ fun FindingEditorScreen(
     done: () -> Unit,
     startDot: Dot? = null,
     openCamera: (findingId: String, wasNew: Boolean, folderReady: Boolean) -> Unit = { _, _, _ -> },
+    openPhoto: (photoId: String) -> Unit = {},
 ) {
     val vm: FindingEditorViewModel = viewModel { FindingEditorViewModel(container, inspectionId, findingId, startDot) }
     LaunchedEffect(Unit) {
@@ -352,7 +371,7 @@ fun FindingEditorScreen(
         title = if (findingId == null) "New finding" else "Edit finding",
         actions = {
             if (findingId != null) {
-                TextButton(onClick = { vm.confirmingDelete = true }, modifier = Modifier.testTag("finding-delete")) { Text("Delete") }
+                TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("finding-delete")) { Text("Delete") }
             }
         },
     ) {
@@ -393,7 +412,7 @@ fun FindingEditorScreen(
                 )
                 Heading("Photos")
                 photoCountText(vm.photos.size)?.let { Text(it, modifier = Modifier.testTag("photo-count").padding(bottom = 4.dp)) }
-                if (vm.photos.isNotEmpty()) PhotoStrip(vm.photos, onMove = vm::movePhoto)
+                if (vm.photos.isNotEmpty()) PhotoStrip(vm.photos, onMove = vm::movePhoto, onOpen = openPhoto)
                 Button(
                     onClick = { vm.takePhoto(openCamera) },
                     enabled = vm.canTakePhoto,
@@ -417,10 +436,11 @@ fun FindingEditorScreen(
     }
     if (vm.confirmingDelete) {
         AlertDialog(
-            onDismissRequest = { vm.confirmingDelete = false },
-            title = { Text("Delete this finding?") },
+            onDismissRequest = vm::cancelDelete,
+            title = { Text(DeleteText.FINDING_TITLE) },
+            text = DeleteText.findingBody(vm.deletePhotos)?.let { body -> { Text(body, modifier = Modifier.testTag("delete-text")) } },
             confirmButton = { TextButton(onClick = { vm.delete(done) }, modifier = Modifier.testTag("confirm")) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { vm.confirmingDelete = false }, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = vm::cancelDelete, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
         )
     }
 }

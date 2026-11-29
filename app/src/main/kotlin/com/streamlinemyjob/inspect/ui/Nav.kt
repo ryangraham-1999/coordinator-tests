@@ -23,8 +23,10 @@ object Routes {
     const val REGION_LINKS = "region-links"
     const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}"
     const val CAMERA = "camera/{findingId}"
+    const val PHOTO = "photo/{photoId}"
 
     fun camera(findingId: String) = "camera/$findingId"
+    fun photo(photoId: String) = "photo/$photoId"
 
     /** [thenCamera] is the finding whose camera opens once a folder is picked (4.12); [changing] is the Settings case. */
     fun photoFolder(changing: Boolean = false, thenCamera: String? = null): String = when {
@@ -78,6 +80,9 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
         }
         composable(Routes.CAMERA, arguments = listOf(navArgument("findingId") { type = NavType.StringType })) { entry ->
             CameraScreen(container, entry.arguments!!.getString("findingId")!!, done = { nav.popBackStack() })
+        }
+        composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.StringType })) { entry ->
+            PhotoViewerScreen(container, entry.arguments!!.getString("photoId")!!, done = { nav.popBackStack() })
         }
         composable(Routes.REGION_LINKS) { RegionLinksScreen(container) }
         composable(Routes.LIST_EDITOR, arguments = listOf(navArgument("listId") { type = NavType.StringType })) { entry ->
@@ -156,6 +161,7 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                     if (wasNew) nav.navigate(Routes.finding(inspectionId, id)) { popUpTo(Routes.FINDING) { inclusive = true } }
                     nav.navigate(if (folderReady) Routes.camera(id) else Routes.photoFolder(thenCamera = id))
                 },
+                openPhoto = { nav.navigate(Routes.photo(it)) },
                 startDot = if (x != null && y != null) Dot(x, y) else null,
             )
         }
