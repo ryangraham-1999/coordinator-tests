@@ -41,9 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
-/** How many touch slops a finger may wander while it holds a photo before the hold counts as a scroll of the strip (4.7, C5). */
-private const val HOLD_SLOP_FACTOR = 3f
-
 /** One small photo of the strip: [thumbnail] is null when the file is missing from the photo folder (4.7). */
 class PhotoItem(val id: String, val thumbnail: Bitmap?)
 
@@ -78,9 +75,7 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                     }
                     .pointerInput(item.id, index, items.size) {
                         val longPress = viewConfiguration.longPressTimeoutMillis
-                        // A thumb held on a photo wobbles a couple of millimetres; that is still a hold. Only a move well beyond the touch slop
-                        // before the long press is a scroll of the strip (a real finger's hold failed the plain slop on a phone).
-                        val holdSlop = viewConfiguration.touchSlop * HOLD_SLOP_FACTOR
+                        val slop = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             // Phase 1: held still long enough (by the clock, or by the time the events themselves carry). A move beyond the
@@ -100,7 +95,7 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                                         change.consume()
                                         return@withTimeoutOrNull
                                     }
-                                    if ((change.position - down.position).getDistance() > holdSlop) {
+                                    if ((change.position - down.position).getDistance() > slop) {
                                         ended = true
                                         return@withTimeoutOrNull
                                     }
