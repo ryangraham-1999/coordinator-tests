@@ -6,6 +6,8 @@ import com.streamlinemyjob.inspect.core.Drawing
 import com.streamlinemyjob.inspect.data.AppDatabase
 import com.streamlinemyjob.inspect.data.AppSetting
 import com.streamlinemyjob.inspect.photo.AppPhotoFolder
+import com.streamlinemyjob.inspect.photo.CameraSource
+import com.streamlinemyjob.inspect.photo.CameraXSource
 import com.streamlinemyjob.inspect.photo.PhotoFolder
 import com.streamlinemyjob.inspect.data.BundledDrawing
 import com.streamlinemyjob.inspect.data.RegionLinkLoader
@@ -48,6 +50,19 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
 
     /** The photo folder (4.12): the folder named by the saved setting, read on every call. */
     val photoFolder: PhotoFolder by lazy { AppPhotoFolder(appContext) { database().appSettingDao().get(AppSetting.PHOTO_FOLDER) } }
+
+    /** What the camera screen takes shots from (4.9): CameraX; the debug build's test hooks swap in a fake. */
+    @Volatile var cameraSource: () -> CameraSource = { CameraXSource(appContext) }
+
+    /** Debug hooks (4.9): free space as the camera screen sees it (null = the folder's real figure), and whether the camera permission is granted (null = ask the system). */
+    @Volatile var freeBytesOverride: Long? = null
+    @Volatile var cameraPermissionOverride: Boolean? = null
+
+    /** Debug hook (4.7a, 4.9): what the gallery picker "returns" when set, so the tests need not drive the system picker (null = the real picker). */
+    @Volatile var galleryPickOverride: (() -> List<android.net.Uri>)? = null
+
+    /** Free space in the photo folder's volume, or the hook's figure. */
+    fun freeBytes(): Long = freeBytesOverride ?: photoFolder.freeBytes()
 
     /** The open database, opened and seeded from the bundled seed if it is not open. */
     @Synchronized

@@ -36,6 +36,8 @@ class Sabotage(
         const val SEED = "app/src/main/assets/seed/lists.json"
         const val README = "README.md"
         const val LINKS = "app/src/main/assets/drawing/links.json"
+        const val ALLOWED_PERMISSIONS = "config/allowed-permissions.txt"
+        const val CAMERA_PERMISSION = "android.permission.CAMERA"
         const val CORE_TEST_DIR = "core/src/test/kotlin/com/streamlinemyjob/inspect/core"
         const val SABOTAGE_CLASS = "SelfTestSabotage"
         const val INTERNET = """<uses-permission android:name="android.permission.INTERNET"/>"""
@@ -46,7 +48,7 @@ class Sabotage(
         private val ID_FIELD = Regex("\"id\"\\s*:\\s*\"([^\"\\\\]*)\"")
         private val REGION_FIELD = Regex("(\"region\"\\s*:\\s*\")[^\"\\\\]*")
 
-        /** The sabotages added so far (S1.6, S1.7, S1.26, S1.14), in the order 4.6's table lists them. */
+        /** The sabotages added so far (S1.6, S1.7, S1.26, S1.14, S2.7), in the order 4.6's table lists them. */
         val ALL: List<Sabotage> = listOf(
             Sabotage("failing-test", listOf("unit"), "unit", "UNIT", mentions = SABOTAGE_CLASS) { root ->
                 val dir = File(root, CORE_TEST_DIR)
@@ -87,6 +89,9 @@ class Sabotage(
             Sabotage("readme", listOf("docs"), "docs", "DOCS_SCRIPT_MISSING check") { root ->
                 edit(File(root, README)) { text -> if (text.contains("scripts/check")) text.replace(Regex("scripts/check(?![-\\w])"), "") else null }
             },
+            Sabotage("camera-not-allowed", listOf("build", "manifest"), "manifest", "MANIFEST_NOT_ALLOWED $CAMERA_PERMISSION") { root ->
+                edit(File(root, ALLOWED_PERMISSIONS)) { text -> withoutLine(text, CAMERA_PERMISSION) }
+            },
         )
 
         /**
@@ -105,6 +110,13 @@ class Sabotage(
         internal fun firstRegionUnknown(text: String): String? {
             val region = REGION_FIELD.find(text) ?: return null
             return text.substring(0, region.groups[1]!!.range.last + 1) + "no-such-region" + text.substring(region.range.last + 1)
+        }
+
+        /** [text] without the line that is exactly [line] (the allowlist's own entry, 4.1). Null (no anchor) if there is none. */
+        internal fun withoutLine(text: String, line: String): String? {
+            val lines = text.lines()
+            if (lines.none { it.trim() == line }) return null
+            return lines.filter { it.trim() != line }.joinToString("\n")
         }
 
         /** Rewrites [file] with [change]'s result; false if the file is missing or [change] found no anchor (null). */

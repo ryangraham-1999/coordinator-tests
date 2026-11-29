@@ -120,6 +120,9 @@ object RepoCodes {
     /** 4.5: the file or the row could not be written; the detail is the exception's class. */
     const val PHOTO_WRITE = "PHOTO_WRITE"
 
+    /** 4.5, 4.7: the camera did not hand back a shot (the capture failed); nothing is saved. */
+    const val CAMERA_CAPTURE = "CAMERA_CAPTURE"
+
     /** 4.5: `movePhoto` to a position outside 0..n-1. */
     const val PHOTO_POSITION = "PHOTO_POSITION"
 
@@ -141,3 +144,6 @@ data class ListValueItem(val id: String, val name: String)
 
 /** What the List editor shows: the list, its active values in order, and its removed values by name. */
 data class ListDetail(val list: SettingsList, val active: List<ListValueItem>, val removed: List<ListValueItem>)
+
+/** The storage report's figures (stage 2 design 4.8): see `Repository.storageFigures`. */
+data class StorageFigures(val knownFiles: Int, val knownBytes: Long, val missing: Int, val unknown: Int, val reduced: Int)

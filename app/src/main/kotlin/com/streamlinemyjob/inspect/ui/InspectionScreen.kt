@@ -33,6 +33,8 @@ import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.core.Dates
 import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.Mileage
+import com.streamlinemyjob.inspect.core.DeleteText
+import com.streamlinemyjob.inspect.data.InspectionCounts
 import com.streamlinemyjob.inspect.data.Dot
 import com.streamlinemyjob.inspect.data.Inspection
 import com.streamlinemyjob.inspect.data.TapResult
@@ -49,7 +51,16 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
         private set
     var findings by mutableStateOf<List<ResolvedFinding>>(emptyList())
         private set
+
+    /** Photos per finding, for the findings that have any (4.7, C9). */
+    var photoCounts by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
     var confirmingDelete by mutableStateOf(false)
+        private set
+
+    /** What the delete would remove, read when the dialog opens (4.7, C8). */
+    var deleteCounts by mutableStateOf(InspectionCounts(0, 0))
+        private set
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -89,12 +100,25 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
             val loaded = io {
                 val repository = container.repository()
                 val i = repository.inspection(inspectionId)
-                Triple(i, i?.let { repository.vehicle(it.vehicleId)?.regDisplay } ?: "", repository.resolvedFindingsForInspection(inspectionId))
+                Triple(i, i?.let { repository.vehicle(it.vehicleId)?.regDisplay } ?: "", repository.resolvedFindingsForInspection(inspectionId)) to
+                    repository.photoCountsForInspection(inspectionId)
             }
-            inspection = loaded.first
-            reg = loaded.second
-            findings = loaded.third
+            inspection = loaded.first.first
+            reg = loaded.first.second
+            findings = loaded.first.third
+            photoCounts = loaded.second
         }
+    }
+
+    fun askDelete() {
+        viewModelScope.launch {
+            deleteCounts = io { container.repository().countsForInspection(inspectionId) }
+            confirmingDelete = true
+        }
+    }
+
+    fun cancelDelete() {
+        confirmingDelete = false
     }
 
     fun delete(deleted: () -> Unit) {
@@ -126,7 +150,7 @@ fun InspectionScreen(
         title = vm.reg,
         actions = {
             TextButton(onClick = { inspection?.let { edit(it.vehicleId) } }, modifier = Modifier.testTag("inspection-edit")) { Text("Edit") }
-            TextButton(onClick = { vm.confirmingDelete = true }, modifier = Modifier.testTag("inspection-delete")) { Text("Delete") }
+            TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("inspection-delete")) { Text("Delete") }
         },
     ) {
         ErrorText(vm.error)
@@ -157,6 +181,10 @@ fun InspectionScreen(
                     ) {
                         Text("${index + 1}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 12.dp))
                         Text(FindingText.of(resolved.view), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        // The camera mark and the photo count (4.7, C9); the drawings show no photo mark.
+                        vm.photoCounts[resolved.finding.id]?.let {
+                            Text("\uD83D\uDCF7 $it", modifier = Modifier.padding(start = 8.dp).testTag("finding-photos:${resolved.finding.id}"))
+                        }
                         // The row's small dot icon (4.25, C23) when the finding has a dot.
                         if (resolved.finding.dotX != null) {
                             Box(Modifier.padding(start = 8.dp).size(12.dp).background(MaterialTheme.colorScheme.error, CircleShape).testTag("finding-dot:${resolved.finding.id}"))
@@ -169,11 +197,11 @@ fun InspectionScreen(
     }
     if (vm.confirmingDelete) {
         AlertDialog(
-            onDismissRequest = { vm.confirmingDelete = false },
-            title = { Text("Delete this inspection?") },
-            text = { Text("Its findings are deleted with it.") },
+            onDismissRequest = vm::cancelDelete,
+            title = { Text(DeleteText.INSPECTION_TITLE) },
+            text = { Text(DeleteText.inspectionBody(vm.deleteCounts.findings, vm.deleteCounts.photos), modifier = Modifier.testTag("delete-text")) },
             confirmButton = { TextButton(onClick = { vm.delete(deleted) }, modifier = Modifier.testTag("confirm")) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { vm.confirmingDelete = false }, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = vm::cancelDelete, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
         )
     }
 }
