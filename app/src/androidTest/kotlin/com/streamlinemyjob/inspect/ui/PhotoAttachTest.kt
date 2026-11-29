@@ -242,10 +242,16 @@ class PhotoAttachTest {
             // itself a scroller, so scrolling to one of its photos would not move the screen; "Take photo" just below it does.
             // The strip's "Move later" action (the same call as the finger drag): A B C D -> B A C D -> B C A D. The finger gesture itself
             // hung the phone test harness (see DECISION-S2.6-drag-test.md), so it is exercised by hand on the phone.
-            repeat(2) {
+            // The move is saved in the background and the strip redrawn after it, so each step waits for the saved order and the redrawn strip.
+            listOf(listOf(before[1], before[0], before[2], before[3]), listOf(before[1], before[2], before[0], before[3])).forEach { step ->
                 val node = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode()
                 val action = node.config[SemanticsActions.CustomActions].first { it.label == "Move later" }
                 compose.runOnUiThread { action.action() }
+                compose.waitLabelled("the order after this move") { container.repository().photosForFinding(ids.finding).map { it.id } == step }
+                // ... and for the strip itself to show that order (left to right), which lags the saved order.
+                compose.waitLabelled("the strip showing this order") {
+                    step.sortedBy { compose.onNodeWithTag("photo:$it").fetchSemanticsNode().positionInRoot.x } == step
+                }
                 compose.waitForIdle()
             }
             val expected = listOf(before[1], before[2], before[0], before[3])
