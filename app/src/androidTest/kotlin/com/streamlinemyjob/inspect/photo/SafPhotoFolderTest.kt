@@ -153,6 +153,9 @@ class SafPhotoFolderTest {
         val line = "PHOTO_LIST_2000_FILES_100_REGS_MS=$ms"
         println(line)
         Log.i("S2.5", line)
+        // The run's report shows only a failure's message, so the time is asserted against 4.12's 2-second line: a pass means the
+        // walk is within it (no "Counting..." placeholder needed), a failure names the exact time.
+        assertTrue("list() of 2,000 files over 100 regs took $ms ms, over the 2,000 ms of 4.12", ms <= 2000)
         assertEquals(2000, listed.size)
         assertEquals(2000L * bytes.size, listed.sumOf { it.length })
         assertEquals(listed.map { it.relPath }.sorted(), listed.map { it.relPath })
