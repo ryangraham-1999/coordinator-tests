@@ -13,6 +13,7 @@ import com.streamlinemyjob.inspect.core.ActionChoice
 import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.RepositoryAdapter
 import com.streamlinemyjob.inspect.data.SeedLoader
+import com.streamlinemyjob.inspect.photo.FakeShot
 import com.streamlinemyjob.inspect.photo.TestDocumentsProvider
 import com.streamlinemyjob.inspect.testdata.Mutation
 import com.streamlinemyjob.inspect.testdata.RegGenerator
@@ -93,11 +94,16 @@ class PhotoFolderScreenTest {
             back(scenario)
             compose.waitForNoTag("photo-folder")
 
-            // With a folder set by the hook, "Take photo" does not open the folder screen.
+            // With a folder set by the hook, "Take photo" does not open the folder screen but the camera (S2.6; the fake source and
+            // the permission hook keep the system out of it).
             TestHooks.usePhotoFolder(TestDocumentsProvider.treeUri(InstrumentationRegistry.getInstrumentation().targetContext, sub = "Photos/Coordinator"))
+            TestHooks.setCameraPermission(true)
+            TestHooks.useFakeCamera(listOf(FakeShot(64, 48, IntArray(64 * 48))))
             compose.activate("photo-take")
-            compose.waitForTag("photo-take-note")
+            compose.waitForTag("camera-shutter")
             assertEquals(0, compose.onAllNodesWithTagCount("photo-folder"))
+            compose.activate("camera-done")
+            compose.waitForTag("photo-take")
 
             // After the folder is cleared it opens again.
             TestHooks.clearPhotoFolder()

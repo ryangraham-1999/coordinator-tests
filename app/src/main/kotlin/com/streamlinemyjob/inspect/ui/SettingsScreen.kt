@@ -27,7 +27,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.Refused
+import com.streamlinemyjob.inspect.core.Photos
 import com.streamlinemyjob.inspect.data.SettingsList
+import com.streamlinemyjob.inspect.data.StorageFigures
 import com.streamlinemyjob.inspect.photo.SafPhotoFolder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -45,6 +47,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     var folderName by mutableStateOf<String?>(null)
         private set
 
+    /** The storage report's figures (4.8), read from the folder each time Settings opens; null with no ready folder. */
+    var figures by mutableStateOf<StorageFigures?>(null)
+        private set
+
+    /** Free space on the phone where the folder is, or null when the folder cannot say (4.8). */
+    var freeBytes by mutableStateOf<Long?>(null)
+        private set
+
     private var loading: Job? = null
 
     /**
@@ -56,6 +66,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         loading = viewModelScope.launch {
             lists = io { container.repository().settingsLists() }
             folderName = io { container.repository().photoFolder()?.let { SafPhotoFolder.nameOf(it) } }
+            val report = io {
+                val loaded = try { container.repository().storageFigures() } catch (e: java.io.IOException) { null }
+                val free = if (loaded == null) null else try { container.freeBytes().takeIf { it != Long.MAX_VALUE } } catch (e: Exception) { null }
+                loaded to free
+            }
+            figures = report.first
+            freeBytes = report.second
         }
     }
 
@@ -87,6 +104,13 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
             Column(Modifier.weight(1f)) {
                 Text("Photos", style = MaterialTheme.typography.titleMedium)
                 Text(vm.folderName ?: "No photo folder picked yet", modifier = Modifier.testTag("storage-folder"))
+                vm.figures?.let { f ->
+                    Text(Photos.storagePhotosText(f.knownFiles, f.knownBytes), modifier = Modifier.testTag("storage-photos"))
+                    if (f.missing > 0) Text(Photos.storageMissingText(f.missing), modifier = Modifier.testTag("storage-missing"))
+                    if (f.unknown > 0) Text(Photos.storageUnknownText(f.unknown), modifier = Modifier.testTag("storage-unknown"))
+                    vm.freeBytes?.let { Text(Photos.storageFreeText(it), modifier = Modifier.testTag("storage-free")) }
+                    if (f.reduced > 0) Text(Photos.storageReducedText(f.reduced), modifier = Modifier.testTag("storage-reduced"))
+                }
             }
             TextButton(onClick = openPhotoFolder, modifier = Modifier.testTag("storage-folder-change")) {
                 Text(if (vm.folderName == null) "Pick folder" else "Change")
