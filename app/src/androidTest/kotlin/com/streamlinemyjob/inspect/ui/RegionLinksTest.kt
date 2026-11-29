@@ -62,7 +62,10 @@ class RegionLinksTest {
         val regions = drawing.regions.map { it.id }.shuffled(random)
         val region = regions[0]
         val toUnlink = regions[1]
-        val newValue = repository.offeredValues(Role.AREA).let { it[random.nextInt(it.size)] }
+        // A value other than the one the region to unlink already has: with the same one, tapping that region later would show the same
+        // "Linked to: ..." text as the first region and the wait for "the other region's link" below could never tell them apart.
+        val unlinkedRegionsValue = repository.regionLinks()[toUnlink]
+        val newValue = repository.offeredValues(Role.AREA).filter { it.valueId != unlinkedRegionsValue }.let { it[random.nextInt(it.size)] }
 
         launch().use { scenario ->
             compose.click("open-settings")
