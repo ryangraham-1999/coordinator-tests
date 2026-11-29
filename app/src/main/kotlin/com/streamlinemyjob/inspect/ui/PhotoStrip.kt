@@ -30,7 +30,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -44,6 +48,9 @@ import kotlin.math.roundToInt
 /** How many touch slops a finger may wander while it holds a photo before the hold counts as a scroll of the strip (4.7, C5). */
 private const val HOLD_SLOP_FACTOR = 3f
 
+/** The state a photo reports while it is held up for a move (`photo:<id>`'s state description). */
+const val LIFTED = "Lifted"
+
 /** One small photo of the strip: [thumbnail] is null when the file is missing from the photo folder (4.7). */
 class PhotoItem(val id: String, val thumbnail: Bitmap?)
 
@@ -53,7 +60,13 @@ class PhotoItem(val id: String, val thumbnail: Bitmap?)
  * once, on release, with the place it was dropped (C5). A tap opens the photo in the viewer ([onOpen], 4.7).
  */
 @Composable
-fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int) -> Unit, onOpen: (photoId: String) -> Unit = {}) {
+fun PhotoStrip(
+    items: List<PhotoItem>,
+    onMove: (photoId: String, toPosition: Int) -> Unit,
+    onOpen: (photoId: String) -> Unit = {},
+    onPickedUp: () -> Unit = {},
+) {
+    val haptic = LocalHapticFeedback.current
     val itemWidth = 80.dp
     val itemPx = with(LocalDensity.current) { itemWidth.toPx() }
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -70,6 +83,7 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                     // `photo-missing:<id>` stays findable. A finger's tap is handled in the gesture below. The same reorder without a
                     // finger drag is offered as custom actions, for screen readers and switch access.
                     .semantics {
+                        if (dragging) stateDescription = LIFTED
                         onClick { onOpen(item.id); true }
                         customActions = buildList {
                             if (index > 0) add(CustomAccessibilityAction("Move earlier") { onMove(item.id, index - 1); true })
@@ -111,6 +125,9 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                                 return@awaitEachGesture
                             }
                             draggingId = item.id
+                            // Picked up: a short buzz, and the photo is lifted (bigger, with a shadow) until it is dropped.
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onPickedUp()
                             // Phase 2: dragged until released.
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
@@ -127,6 +144,12 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                     // After the pointer input, so the finger's position is measured on the node that stays put (an offset before it would
                     // cancel the drag's own movement).
                     .offset { IntOffset(if (dragging) dragX.roundToInt() else 0, 0) }
+                    .graphicsLayer {
+                        val lift = if (dragging) 1.12f else 1f
+                        scaleX = lift
+                        scaleY = lift
+                        shadowElevation = if (dragging) 24f else 0f
+                    }
                     .padding(4.dp),
             ) {
                 if (item.thumbnail != null) {

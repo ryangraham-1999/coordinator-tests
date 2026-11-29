@@ -59,6 +59,12 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     @Volatile var cameraPermissionOverride: Boolean? = null
 
     /** Debug hook (4.7a, 4.9): what the gallery picker "returns" when set, so the tests need not drive the system picker (null = the real picker). */
+    /** One-line hints and how often they were shown. */
+    val hints: com.streamlinemyjob.inspect.photo.HintStore by lazy { com.streamlinemyjob.inspect.photo.HintStore(appContext) }
+
+    /** How many times a held photo has been picked up for a move (the buzz and lift); tests read it. */
+    @Volatile var liftCount: Int = 0
+
     /** Debug hook (4.12): the tree the folder screen "picks" when set, in place of the system folder picker (null = the real picker). */
     @Volatile var folderPickOverride: (() -> android.net.Uri)? = null
 
