@@ -86,6 +86,25 @@ object Photos {
         return "${hundredthsOfGb / 100}.${(hundredthsOfGb % 100).toString().padStart(2, '0')} GB"
     }
 
+    /** A count with thousands commas: 1500 -> "1,500" (4.8). */
+    fun withCommas(n: Int): String = n.toString().reversed().chunked(3).joinToString(",").reversed()
+
+    /** `storage-photos` (4.8): "No photos yet", "1 photo, 0.6 MB", "1,500 photos, 1.23 GB". [count] is the known files, [bytes] their lengths. */
+    fun storagePhotosText(count: Int, bytes: Long): String =
+        if (count == 0) "No photos yet" else "${withCommas(count)} ${if (count == 1) "photo" else "photos"}, ${formatBytes(bytes)}"
+
+    /** `storage-missing` (4.8): "<m> missing". */
+    fun storageMissingText(missing: Int): String = "${withCommas(missing)} missing"
+
+    /** `storage-unknown` (4.8): "<u> other files in the folder" ("1 other file in the folder"). */
+    fun storageUnknownText(unknown: Int): String = "${withCommas(unknown)} other ${if (unknown == 1) "file" else "files"} in the folder"
+
+    /** `storage-free` (4.8): "41.20 GB free on the phone". */
+    fun storageFreeText(freeBytes: Long): String = "${formatBytes(freeBytes)} free on the phone"
+
+    /** `storage-reduced` (4.8): "<k> saved smaller to fit". */
+    fun storageReducedText(reduced: Int): String = "${withCommas(reduced)} saved smaller to fit"
+
     private fun halfUp(value: Long, divisor: Long): Long = (value + divisor / 2) / divisor
 
     /**

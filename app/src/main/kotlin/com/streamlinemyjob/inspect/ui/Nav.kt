@@ -1,6 +1,8 @@
 package com.streamlinemyjob.inspect.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -17,25 +19,39 @@ object Routes {
     const val VEHICLE = "vehicle/{vehicleId}"
     const val INSPECTION_FORM = "inspection-form/{vehicleId}?inspectionId={inspectionId}"
     const val INSPECTION = "inspection/{inspectionId}"
-    const val FINDING = "finding/{inspectionId}?findingId={findingId}&dotX={dotX}&dotY={dotY}"
+    const val FINDING = "finding/{inspectionId}?findingId={findingId}&dotX={dotX}&dotY={dotY}&gallery={gallery}"
     const val SETTINGS = "settings"
     const val LIST_EDITOR = "list/{listId}"
     const val REGION_LINKS = "region-links"
-    const val PHOTO_FOLDER = "photo-folder?changing={changing}"
+    const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}&gallery={gallery}"
+    const val CAMERA = "camera/{findingId}"
+    const val PHOTO = "photo/{photoId}"
 
-    fun photoFolder(changing: Boolean = false) = if (changing) "photo-folder?changing=true" else "photo-folder"
+    fun camera(findingId: String) = "camera/$findingId"
+    fun photo(photoId: String) = "photo/$photoId"
+
+    /** [thenCamera] is the finding whose camera opens once a folder is picked (4.12); [changing] is the Settings case. */
+    fun photoFolder(changing: Boolean = false, thenCamera: String? = null, thenGallery: Boolean = false): String = when {
+        thenCamera != null -> "photo-folder?then=$thenCamera"
+        thenGallery -> "photo-folder?gallery=true"
+        changing -> "photo-folder?changing=true"
+        else -> "photo-folder"
+    }
     fun vehicleForm(vehicleId: String? = null) = if (vehicleId == null) "vehicle-form" else "vehicle-form?vehicleId=$vehicleId"
     fun vehicle(vehicleId: String) = "vehicle/$vehicleId"
     fun inspectionForm(vehicleId: String, inspectionId: String? = null) =
         if (inspectionId == null) "inspection-form/$vehicleId" else "inspection-form/$vehicleId?inspectionId=$inspectionId"
     fun inspection(inspectionId: String) = "inspection/$inspectionId"
     fun listEditor(listId: String) = "list/$listId"
-    fun finding(inspectionId: String, findingId: String? = null) =
-        if (findingId == null) "finding/$inspectionId" else "finding/$inspectionId?findingId=$findingId"
+    fun finding(inspectionId: String, findingId: String? = null, gallery: Boolean = false) =
+        if (findingId == null) "finding/$inspectionId" else "finding/$inspectionId?findingId=$findingId" + if (gallery) "&gallery=true" else ""
 
     /** A new finding that starts with a dot made by a tap on the Inspection screen's drawing (4.28). */
     fun findingAt(inspectionId: String, dot: Dot) = "finding/$inspectionId?dotX=${dot.x}&dotY=${dot.y}"
 }
+
+/** Set on the finding editor's back stack entry by the folder screen: open the gallery picker now (4.12, 4.7a). */
+private const val OPEN_GALLERY = "openGallery"
 
 @Composable
 fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNavController()) {
@@ -57,8 +73,29 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 openPhotoFolder = { nav.navigate(Routes.photoFolder(changing = true)) },
             )
         }
-        composable(Routes.PHOTO_FOLDER, arguments = listOf(optional("changing"))) { entry ->
-            PhotoFolderScreen(container, changing = entry.arguments?.getString("changing") == "true", done = { nav.popBackStack() })
+        composable(Routes.PHOTO_FOLDER, arguments = listOf(optional("changing"), optional("then"), optional("gallery"))) { entry ->
+            val then = entry.arguments?.getString("then")
+            val thenGallery = entry.arguments?.getString("gallery") == "true"
+            PhotoFolderScreen(
+                container,
+                changing = entry.arguments?.getString("changing") == "true",
+                // After a pick the owner carries on to the camera they were going to (4.12); from Settings it goes back.
+                done = {
+                    if (then != null) {
+                        nav.navigate(Routes.camera(then)) { popUpTo(Routes.PHOTO_FOLDER) { inclusive = true } }
+                    } else {
+                        // "Add from gallery" sent the owner here: back on the finding, its picker opens by itself, as the camera does.
+                        if (thenGallery) nav.previousBackStackEntry?.savedStateHandle?.set(OPEN_GALLERY, true)
+                        nav.popBackStack()
+                    }
+                },
+            )
+        }
+        composable(Routes.CAMERA, arguments = listOf(navArgument("findingId") { type = NavType.StringType })) { entry ->
+            CameraScreen(container, entry.arguments!!.getString("findingId")!!, done = { nav.popBackStack() })
+        }
+        composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.StringType })) { entry ->
+            PhotoViewerScreen(container, entry.arguments!!.getString("photoId")!!, done = { nav.popBackStack() })
         }
         composable(Routes.REGION_LINKS) { RegionLinksScreen(container) }
         composable(Routes.LIST_EDITOR, arguments = listOf(navArgument("listId") { type = NavType.StringType })) { entry ->
@@ -125,14 +162,28 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
         }
         composable(
             Routes.FINDING,
-            arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, optional("findingId"), optional("dotX"), optional("dotY")),
+            arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, optional("findingId"), optional("dotX"), optional("dotY"), optional("gallery")),
         ) { entry ->
             val inspectionId = entry.arguments!!.getString("inspectionId")!!
             val x = entry.arguments?.getString("dotX")?.toDoubleOrNull()
             val y = entry.arguments?.getString("dotY")?.toDoubleOrNull()
+            val openGalleryAfterFolder by entry.savedStateHandle.getStateFlow(OPEN_GALLERY, false).collectAsState()
             FindingEditorScreen(
                 container, inspectionId, entry.arguments?.getString("findingId"), done = { nav.popBackStack() },
-                openPhotoFolder = { nav.navigate(Routes.photoFolder()) },
+                openCamera = { id, wasNew, folderReady ->
+                    // A finding saved by "Take photo" turns this screen into that finding's edit screen (C1), so Back from the camera lands on it.
+                    if (wasNew) nav.navigate(Routes.finding(inspectionId, id)) { popUpTo(Routes.FINDING) { inclusive = true } }
+                    nav.navigate(if (folderReady) Routes.camera(id) else Routes.photoFolder(thenCamera = id))
+                },
+                openPhoto = { nav.navigate(Routes.photo(it)) },
+                // "Add from gallery" (4.7a): a new finding is saved first and this screen becomes its edit screen, which opens the picker
+                // (when the folder is ready); with no ready folder the folder screen comes first and Back from it lands on the finding.
+                openGallery = { id, wasNew, folderReady ->
+                    if (wasNew) nav.navigate(Routes.finding(inspectionId, id, gallery = folderReady)) { popUpTo(Routes.FINDING) { inclusive = true } }
+                    if (!folderReady) nav.navigate(Routes.photoFolder(thenGallery = true))
+                },
+                startGallery = entry.arguments?.getString("gallery") == "true" || openGalleryAfterFolder,
+                galleryStarted = { entry.savedStateHandle[OPEN_GALLERY] = false },
                 startDot = if (x != null && y != null) Dot(x, y) else null,
             )
         }

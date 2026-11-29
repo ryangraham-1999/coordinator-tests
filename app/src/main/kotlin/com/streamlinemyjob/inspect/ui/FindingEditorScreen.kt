@@ -2,6 +2,10 @@
 
 package com.streamlinemyjob.inspect.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,8 +24,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,6 +42,7 @@ import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.Role
 import com.streamlinemyjob.inspect.core.Rules
 import com.streamlinemyjob.inspect.core.Text as CoreText
+import com.streamlinemyjob.inspect.core.DeleteText
 import com.streamlinemyjob.inspect.data.Dot
 import com.streamlinemyjob.inspect.data.OfferedList
 import com.streamlinemyjob.inspect.data.OfferedValue
@@ -42,7 +50,12 @@ import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.Refused
 import com.streamlinemyjob.inspect.data.RepoCodes
 import com.streamlinemyjob.inspect.data.TapResult
+import com.streamlinemyjob.inspect.core.Photos
+import com.streamlinemyjob.inspect.photo.GalleryImport
+import com.streamlinemyjob.inspect.photo.HintStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The finding editor (4.16, 4.25): the car drawing and its status line, area list tabs and chips, damage
@@ -101,26 +114,90 @@ class FindingEditorViewModel(
     var sameAreaQuestion by mutableStateOf<String?>(null)
         private set
     var confirmingDelete by mutableStateOf(false)
-
-    /** What "Take photo" said when the photo folder was ready (the camera itself is S2.6). */
-    var photoNote by mutableStateOf<String?>(null)
         private set
 
-    /**
-     * "Take photo" (4.7, 4.12): with no ready photo folder the folder screen opens first ([openFolder]); otherwise the camera
-     * would open (S2.6), and for now the folder in use is shown.
-     */
-    fun takePhoto(openFolder: () -> Unit) {
+    /** How many photos the delete would remove, read when the dialog opens (4.7, C8). */
+    var deletePhotos by mutableStateOf(0)
+        private set
+
+    /** The finding's photos in position order, with a small picture each (4.7); empty for a finding not saved yet. */
+    var photos by mutableStateOf<List<PhotoItem>>(emptyList())
+        private set
+
+    /** What to do once the finding is saved, when the save was started by "Take photo" (the same-area dialog goes on with it). */
+    private var afterSave: ((String) -> Unit)? = null
+
+    /** Reads the finding's photos and decodes each to about 240 px (never a stored thumbnail file). A photo whose file is gone shows as missing. */
+    fun loadPhotos() {
+        val id = findingId ?: return
         viewModelScope.launch {
-            val folder = io { container.photoFolder.isReady() }
-            if (!folder) {
-                photoNote = null
-                openFolder()
-            } else {
-                val name = io { container.repository().photoFolder()?.let { com.streamlinemyjob.inspect.photo.SafPhotoFolder.nameOf(it) } }
-                photoNote = "Photo folder ready: $name. The camera comes in the next update."
+            photos = io {
+                container.repository().photosForFinding(id).map { PhotoItem(it.id, try { PhotoThumbnails.decode(container, it.relPath, 240) } catch (e: Exception) { null }) }
             }
         }
+    }
+
+    /** Drops [photoId] at [toPosition] (C5): `movePhoto` once, then the strip is read again. */
+    fun movePhoto(photoId: String, toPosition: Int) {
+        viewModelScope.launch {
+            val result = io { container.repository().movePhoto(photoId, toPosition) }
+            if (result is Ok) container.hints.dismiss(HintStore.MOVE_PHOTO) // they know how now
+            if (result is Refused) error = Messages.forCode(result.code, result.detail)
+            loadPhotos()
+        }
+    }
+
+    /** True while pictures from the gallery are being decoded, stamped and saved (4.7a). */
+    var addingFromGallery by mutableStateOf(false)
+        private set
+
+    /** The limit's text, shown when "Add from gallery" is tapped on a finding that already has 20 photos (4.7a). */
+    fun showPhotoLimit() {
+        error = Messages.PHOTO_LIMIT
+    }
+
+    /**
+     * 4.7a: adds the pictures the gallery picker returned (or the debug hook's list) to this finding, one by one, stopping at 20. What went
+     * wrong is shown in `error`; the pictures that could be added are added.
+     */
+    fun addFromGallery(resolver: android.content.ContentResolver, uris: List<Uri>) {
+        val id = findingId ?: return
+        if (uris.isEmpty() || addingFromGallery) return
+        addingFromGallery = true
+        error = null
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.Default) { GalleryImport.import(container, resolver, id, uris) }
+            addingFromGallery = false
+            error = outcome.message
+            loadPhotos()
+        }
+    }
+
+    /** "Take photo" is allowed on a finding being edited, and on a new one once its area and damage are picked (C1). */
+    val canTakePhoto: Boolean get() = findingId != null || (area != null && damage != null)
+
+    /**
+     * "Take photo" (4.7, C1): a new finding is saved first, as Save would (the same-area question included), so no photo is ever held for
+     * an unsaved finding. Then [go] is told the finding's id, whether it was just made (the editor must become its edit screen), and whether
+     * the photo folder is ready; with no ready folder the folder screen comes before the camera (4.12).
+     */
+    fun takePhoto(go: (findingId: String, wasNew: Boolean, folderReady: Boolean) -> Unit) {
+        val existing = findingId
+        if (existing != null) {
+            viewModelScope.launch { go(existing, false, io { container.photoFolder.isReady() }) }
+        } else {
+            val continuation: (String) -> Unit = { id ->
+                viewModelScope.launch { go(id, true, io { container.photoFolder.isReady() }) }
+            }
+            afterSave = continuation
+            saveThen(false, continuation)
+        }
+    }
+
+    /** The same-area dialog's "Add another": goes on with whatever started the save. */
+    fun confirmSameArea(saved: () -> Unit) {
+        val continuation = afterSave
+        if (continuation != null) saveThen(true, continuation) else save(true, saved)
     }
 
     fun load() {
@@ -241,6 +318,11 @@ class FindingEditorViewModel(
     }
 
     fun save(confirmedSameArea: Boolean, saved: () -> Unit) {
+        afterSave = null
+        saveThen(confirmedSameArea) { saved() }
+    }
+
+    private fun saveThen(confirmedSameArea: Boolean, saved: (String) -> Unit) {
         val a = area
         val d = damage
         error = when {
@@ -264,7 +346,8 @@ class FindingEditorViewModel(
             when (result) {
                 is Ok -> {
                     sameAreaQuestion = null
-                    saved()
+                    afterSave = null
+                    saved(result.value)
                 }
                 is Refused -> if (result.code == RepoCodes.SAME_AREA_UNCONFIRMED) {
                     error = null
@@ -280,6 +363,19 @@ class FindingEditorViewModel(
 
     fun changeInstead() {
         sameAreaQuestion = null
+        afterSave = null
+    }
+
+    fun askDelete() {
+        val id = findingId ?: return
+        viewModelScope.launch {
+            deletePhotos = io { container.repository().photoCount(id) }
+            confirmingDelete = true
+        }
+    }
+
+    fun cancelDelete() {
+        confirmingDelete = false
     }
 
     fun delete(deleted: () -> Unit) {
@@ -296,14 +392,64 @@ class FindingEditorViewModel(
 }
 
 @Composable
-fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId: String?, done: () -> Unit, startDot: Dot? = null, openPhotoFolder: () -> Unit = {}) {
+fun FindingEditorScreen(
+    container: AppContainer,
+    inspectionId: String,
+    findingId: String?,
+    done: () -> Unit,
+    startDot: Dot? = null,
+    openCamera: (findingId: String, wasNew: Boolean, folderReady: Boolean) -> Unit = { _, _, _ -> },
+    openPhoto: (photoId: String) -> Unit = {},
+    openGallery: (findingId: String, wasNew: Boolean, folderReady: Boolean) -> Unit = { _, _, _ -> },
+    startGallery: Boolean = false,
+    galleryStarted: () -> Unit = {},
+) {
     val vm: FindingEditorViewModel = viewModel { FindingEditorViewModel(container, inspectionId, findingId, startDot) }
-    LaunchedEffect(Unit) { vm.load() }
+    val resolver = LocalContext.current.contentResolver
+    val remaining = Photos.MAX_PER_FINDING - vm.photos.size
+    val takePicked = { uris: List<Uri> -> vm.addFromGallery(resolver, uris) }
+    val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, remaining))) { takePicked(it) }
+    val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { takePicked(listOfNotNull(it)) }
+    // 4.7a: the picker is asked for as many pictures as the finding has room for; with the debug hook set, its list stands in for the picker.
+    val pick = {
+        val hook = container.galleryPickOverride
+        when {
+            remaining <= 0 -> vm.showPhotoLimit()
+            hook != null -> takePicked(hook())
+            remaining >= 2 -> pickMany.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            else -> pickOne.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+    }
+    var hintCounted by rememberSaveable { mutableStateOf(false) }
+    var showHint by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.photos.size) {
+        if (vm.photos.size >= 2 && !hintCounted && container.hints.wanted(HintStore.MOVE_PHOTO)) {
+            hintCounted = true
+            container.hints.shown(HintStore.MOVE_PHOTO)
+            showHint = true
+        }
+    }
+    var pickerOpened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        vm.load()
+        vm.loadPhotos() // also when coming back from the camera
+    }
+    // A new finding saved by "Add from gallery" is this screen again in edit mode (C1), and so is the finding after the folder screen
+    // that "Add from gallery" sent the owner to (4.12, like the camera): the picker opens now, once.
+    LaunchedEffect(startGallery) {
+        if (!startGallery) {
+            pickerOpened = false
+        } else if (!pickerOpened) {
+            pickerOpened = true
+            pick()
+            galleryStarted()
+        }
+    }
     ScreenFrame(
         title = if (findingId == null) "New finding" else "Edit finding",
         actions = {
             if (findingId != null) {
-                TextButton(onClick = { vm.confirmingDelete = true }, modifier = Modifier.testTag("finding-delete")) { Text("Delete") }
+                TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("finding-delete")) { Text("Delete") }
             }
         },
     ) {
@@ -342,11 +488,28 @@ fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId
                     supportingText = { Text("${CoreText.codePoints(vm.note)}/${Rules.NOTE_MAX}") },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("note-input"),
                 )
-                if (findingId != null) {
-                    Heading("Photos")
-                    Button(onClick = { vm.takePhoto(openPhotoFolder) }, modifier = Modifier.testTag("photo-take")) { Text("Take photo") }
-                    vm.photoNote?.let { Text(it, modifier = Modifier.testTag("photo-take-note").padding(vertical = 4.dp)) }
+                Heading("Photos")
+                photoCountText(vm.photos.size)?.let { Text(it, modifier = Modifier.testTag("photo-count").padding(bottom = 4.dp)) }
+                if (vm.photos.isNotEmpty()) {
+                    PhotoStrip(vm.photos, onMove = vm::movePhoto, onOpen = openPhoto, onPickedUp = { container.liftCount++ })
+                    // The first few times a finding with two or more photos is open, a line says photos can be moved (4.7, C5).
+                    if (showHint) {
+                        Text(HintStore.MOVE_PHOTO_TEXT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("photo-hint").padding(bottom = 4.dp))
+                    }
                 }
+                Button(
+                    onClick = { vm.takePhoto(openCamera) },
+                    enabled = vm.canTakePhoto,
+                    modifier = Modifier.testTag("photo-take"),
+                ) { Text("Take photo") }
+                Button(
+                    onClick = {
+                        vm.takePhoto { id, wasNew, ready -> if (!wasNew && ready) pick() else openGallery(id, wasNew, ready) }
+                    },
+                    enabled = vm.canTakePhoto && !vm.addingFromGallery,
+                    modifier = Modifier.testTag("photo-gallery"),
+                ) { Text("Add from gallery") }
+                if (vm.addingFromGallery) Text("Adding photos...", modifier = Modifier.testTag("gallery-saving").padding(vertical = 4.dp))
                 ErrorText(vm.error)
                 Row(Modifier.padding(vertical = 8.dp)) {
                     Button(onClick = { vm.save(false, done) }, modifier = Modifier.testTag("save")) { Text("Save") }
@@ -359,16 +522,17 @@ fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId
             onDismissRequest = vm::changeInstead,
             modifier = Modifier.testTag("warning-dialog"),
             text = { Text(text) },
-            confirmButton = { TextButton(onClick = { vm.save(true, done) }, modifier = Modifier.testTag("confirm")) { Text("Add another") } },
+            confirmButton = { TextButton(onClick = { vm.confirmSameArea(done) }, modifier = Modifier.testTag("confirm")) { Text("Add another") } },
             dismissButton = { TextButton(onClick = vm::changeInstead, modifier = Modifier.testTag("cancel")) { Text("Change") } },
         )
     }
     if (vm.confirmingDelete) {
         AlertDialog(
-            onDismissRequest = { vm.confirmingDelete = false },
-            title = { Text("Delete this finding?") },
+            onDismissRequest = vm::cancelDelete,
+            title = { Text(DeleteText.FINDING_TITLE) },
+            text = DeleteText.findingBody(vm.deletePhotos)?.let { body -> { Text(body, modifier = Modifier.testTag("delete-text")) } },
             confirmButton = { TextButton(onClick = { vm.delete(done) }, modifier = Modifier.testTag("confirm")) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { vm.confirmingDelete = false }, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = vm::cancelDelete, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
         )
     }
 }
