@@ -18,6 +18,8 @@ object TestHooks {
         setCameraPermission(null)
         useGalleryPicks(null)
         useFolderPick(null)
+        container.hints.reset()
+        container.liftCount = 0
         container.deleteDatabaseFile()
         container.open(seedJson, linksJson)
     }

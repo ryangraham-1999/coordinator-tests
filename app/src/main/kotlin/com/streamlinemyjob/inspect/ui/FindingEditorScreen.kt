@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +52,7 @@ import com.streamlinemyjob.inspect.data.RepoCodes
 import com.streamlinemyjob.inspect.data.TapResult
 import com.streamlinemyjob.inspect.core.Photos
 import com.streamlinemyjob.inspect.photo.GalleryImport
+import com.streamlinemyjob.inspect.photo.HintStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -139,6 +141,7 @@ class FindingEditorViewModel(
     fun movePhoto(photoId: String, toPosition: Int) {
         viewModelScope.launch {
             val result = io { container.repository().movePhoto(photoId, toPosition) }
+            if (result is Ok) container.hints.dismiss(HintStore.MOVE_PHOTO) // they know how now
             if (result is Refused) error = Messages.forCode(result.code, result.detail)
             loadPhotos()
         }
@@ -417,6 +420,15 @@ fun FindingEditorScreen(
             else -> pickOne.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
     }
+    var hintCounted by rememberSaveable { mutableStateOf(false) }
+    var showHint by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.photos.size) {
+        if (vm.photos.size >= 2 && !hintCounted && container.hints.wanted(HintStore.MOVE_PHOTO)) {
+            hintCounted = true
+            container.hints.shown(HintStore.MOVE_PHOTO)
+            showHint = true
+        }
+    }
     var pickerOpened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         vm.load()
@@ -478,7 +490,13 @@ fun FindingEditorScreen(
                 )
                 Heading("Photos")
                 photoCountText(vm.photos.size)?.let { Text(it, modifier = Modifier.testTag("photo-count").padding(bottom = 4.dp)) }
-                if (vm.photos.isNotEmpty()) PhotoStrip(vm.photos, onMove = vm::movePhoto, onOpen = openPhoto)
+                if (vm.photos.isNotEmpty()) {
+                    PhotoStrip(vm.photos, onMove = vm::movePhoto, onOpen = openPhoto, onPickedUp = { container.liftCount++ })
+                    // The first few times a finding with two or more photos is open, a line says photos can be moved (4.7, C5).
+                    if (showHint) {
+                        Text(HintStore.MOVE_PHOTO_TEXT, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("photo-hint").padding(bottom = 4.dp))
+                    }
+                }
                 Button(
                     onClick = { vm.takePhoto(openCamera) },
                     enabled = vm.canTakePhoto,
