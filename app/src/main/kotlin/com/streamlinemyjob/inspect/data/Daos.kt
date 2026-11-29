@@ -72,6 +72,9 @@ interface RegionLinkDao {
 }
 
 /** The photo table (designs/stage-2-camera.md 4.4, 4.5). Only the Repository, DataCheck and the test snapshot call it. */
+/** One row of [PhotoDao.countsForInspection]. */
+data class FindingPhotoCount(val findingId: String, val n: Int)
+
 @Dao
 interface PhotoDao {
     @Insert fun insert(photo: Photo)
@@ -79,6 +82,13 @@ interface PhotoDao {
     @Query("SELECT * FROM photo ORDER BY id") fun all(): List<Photo>
     @Query("SELECT * FROM photo WHERE finding_id = :findingId ORDER BY position, id") fun forFinding(findingId: String): List<Photo>
     @Query("SELECT COUNT(*) FROM photo WHERE finding_id = :findingId") fun countForFinding(findingId: String): Int
+    /** The number of photos of each finding of an inspection that has any (4.7, `finding-photos`). */
+    @Query(
+        "SELECT finding_id AS findingId, COUNT(*) AS n FROM photo WHERE finding_id IN " +
+            "(SELECT id FROM finding WHERE inspection_id = :inspectionId) GROUP BY finding_id",
+    )
+    fun countsForInspection(inspectionId: String): List<FindingPhotoCount>
+
     @Query("SELECT COUNT(*) FROM photo WHERE rel_path = :relPath") fun countWithPath(relPath: String): Int
     @Query("DELETE FROM photo WHERE id = :id") fun delete(id: String): Int
 

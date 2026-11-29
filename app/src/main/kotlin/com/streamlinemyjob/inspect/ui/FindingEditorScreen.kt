@@ -102,25 +102,57 @@ class FindingEditorViewModel(
         private set
     var confirmingDelete by mutableStateOf(false)
 
-    /** What "Take photo" said when the photo folder was ready (the camera itself is S2.6). */
-    var photoNote by mutableStateOf<String?>(null)
+    /** The finding's photos in position order, with a small picture each (4.7); empty for a finding not saved yet. */
+    var photos by mutableStateOf<List<PhotoItem>>(emptyList())
         private set
 
-    /**
-     * "Take photo" (4.7, 4.12): with no ready photo folder the folder screen opens first ([openFolder]); otherwise the camera
-     * would open (S2.6), and for now the folder in use is shown.
-     */
-    fun takePhoto(openFolder: () -> Unit) {
+    /** What to do once the finding is saved, when the save was started by "Take photo" (the same-area dialog goes on with it). */
+    private var afterSave: ((String) -> Unit)? = null
+
+    /** Reads the finding's photos and decodes each to about 240 px (never a stored thumbnail file). A photo whose file is gone shows as missing. */
+    fun loadPhotos() {
+        val id = findingId ?: return
         viewModelScope.launch {
-            val folder = io { container.photoFolder.isReady() }
-            if (!folder) {
-                photoNote = null
-                openFolder()
-            } else {
-                val name = io { container.repository().photoFolder()?.let { com.streamlinemyjob.inspect.photo.SafPhotoFolder.nameOf(it) } }
-                photoNote = "Photo folder ready: $name. The camera comes in the next update."
+            photos = io {
+                container.repository().photosForFinding(id).map { PhotoItem(it.id, try { PhotoThumbnails.decode(container, it.relPath, 240) } catch (e: Exception) { null }) }
             }
         }
+    }
+
+    /** Drops [photoId] at [toPosition] (C5): `movePhoto` once, then the strip is read again. */
+    fun movePhoto(photoId: String, toPosition: Int) {
+        viewModelScope.launch {
+            val result = io { container.repository().movePhoto(photoId, toPosition) }
+            if (result is Refused) error = Messages.forCode(result.code, result.detail)
+            loadPhotos()
+        }
+    }
+
+    /** "Take photo" is allowed on a finding being edited, and on a new one once its area and damage are picked (C1). */
+    val canTakePhoto: Boolean get() = findingId != null || (area != null && damage != null)
+
+    /**
+     * "Take photo" (4.7, C1): a new finding is saved first, as Save would (the same-area question included), so no photo is ever held for
+     * an unsaved finding. Then [go] is told the finding's id, whether it was just made (the editor must become its edit screen), and whether
+     * the photo folder is ready; with no ready folder the folder screen comes before the camera (4.12).
+     */
+    fun takePhoto(go: (findingId: String, wasNew: Boolean, folderReady: Boolean) -> Unit) {
+        val existing = findingId
+        if (existing != null) {
+            viewModelScope.launch { go(existing, false, io { container.photoFolder.isReady() }) }
+        } else {
+            val continuation: (String) -> Unit = { id ->
+                viewModelScope.launch { go(id, true, io { container.photoFolder.isReady() }) }
+            }
+            afterSave = continuation
+            saveThen(false, continuation)
+        }
+    }
+
+    /** The same-area dialog's "Add another": goes on with whatever started the save. */
+    fun confirmSameArea(saved: () -> Unit) {
+        val continuation = afterSave
+        if (continuation != null) saveThen(true, continuation) else save(true, saved)
     }
 
     fun load() {
@@ -241,6 +273,11 @@ class FindingEditorViewModel(
     }
 
     fun save(confirmedSameArea: Boolean, saved: () -> Unit) {
+        afterSave = null
+        saveThen(confirmedSameArea) { saved() }
+    }
+
+    private fun saveThen(confirmedSameArea: Boolean, saved: (String) -> Unit) {
         val a = area
         val d = damage
         error = when {
@@ -264,7 +301,8 @@ class FindingEditorViewModel(
             when (result) {
                 is Ok -> {
                     sameAreaQuestion = null
-                    saved()
+                    afterSave = null
+                    saved(result.value)
                 }
                 is Refused -> if (result.code == RepoCodes.SAME_AREA_UNCONFIRMED) {
                     error = null
@@ -280,6 +318,7 @@ class FindingEditorViewModel(
 
     fun changeInstead() {
         sameAreaQuestion = null
+        afterSave = null
     }
 
     fun delete(deleted: () -> Unit) {
@@ -296,9 +335,19 @@ class FindingEditorViewModel(
 }
 
 @Composable
-fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId: String?, done: () -> Unit, startDot: Dot? = null, openPhotoFolder: () -> Unit = {}) {
+fun FindingEditorScreen(
+    container: AppContainer,
+    inspectionId: String,
+    findingId: String?,
+    done: () -> Unit,
+    startDot: Dot? = null,
+    openCamera: (findingId: String, wasNew: Boolean, folderReady: Boolean) -> Unit = { _, _, _ -> },
+) {
     val vm: FindingEditorViewModel = viewModel { FindingEditorViewModel(container, inspectionId, findingId, startDot) }
-    LaunchedEffect(Unit) { vm.load() }
+    LaunchedEffect(Unit) {
+        vm.load()
+        vm.loadPhotos() // also when coming back from the camera
+    }
     ScreenFrame(
         title = if (findingId == null) "New finding" else "Edit finding",
         actions = {
@@ -342,11 +391,14 @@ fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId
                     supportingText = { Text("${CoreText.codePoints(vm.note)}/${Rules.NOTE_MAX}") },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("note-input"),
                 )
-                if (findingId != null) {
-                    Heading("Photos")
-                    Button(onClick = { vm.takePhoto(openPhotoFolder) }, modifier = Modifier.testTag("photo-take")) { Text("Take photo") }
-                    vm.photoNote?.let { Text(it, modifier = Modifier.testTag("photo-take-note").padding(vertical = 4.dp)) }
-                }
+                Heading("Photos")
+                photoCountText(vm.photos.size)?.let { Text(it, modifier = Modifier.testTag("photo-count").padding(bottom = 4.dp)) }
+                if (vm.photos.isNotEmpty()) PhotoStrip(vm.photos, onMove = vm::movePhoto)
+                Button(
+                    onClick = { vm.takePhoto(openCamera) },
+                    enabled = vm.canTakePhoto,
+                    modifier = Modifier.testTag("photo-take"),
+                ) { Text("Take photo") }
                 ErrorText(vm.error)
                 Row(Modifier.padding(vertical = 8.dp)) {
                     Button(onClick = { vm.save(false, done) }, modifier = Modifier.testTag("save")) { Text("Save") }
@@ -359,7 +411,7 @@ fun FindingEditorScreen(container: AppContainer, inspectionId: String, findingId
             onDismissRequest = vm::changeInstead,
             modifier = Modifier.testTag("warning-dialog"),
             text = { Text(text) },
-            confirmButton = { TextButton(onClick = { vm.save(true, done) }, modifier = Modifier.testTag("confirm")) { Text("Add another") } },
+            confirmButton = { TextButton(onClick = { vm.confirmSameArea(done) }, modifier = Modifier.testTag("confirm")) { Text("Add another") } },
             dismissButton = { TextButton(onClick = vm::changeInstead, modifier = Modifier.testTag("cancel")) { Text("Change") } },
         )
     }
