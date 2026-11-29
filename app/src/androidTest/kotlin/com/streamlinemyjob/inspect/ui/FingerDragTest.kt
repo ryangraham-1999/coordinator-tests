@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -77,7 +78,7 @@ class FingerDragTest {
      * Press on photo [index] of the strip, hold [holdMs] (with [jitter] pixels of wobble every 16 ms when set, as a real finger has),
      * drag [places] places to the right in steps of 16 ms, release. Returns what it did.
      */
-    private fun dragPhoto(photoId: String, places: Int, holdMs: Long, jitter: Float): String {
+    private fun dragPhoto(photoId: String, places: Int, holdMs: Long, jitter: Float, afterHold: (String) -> Unit = {}): String {
         val node = compose.onNodeWithTag("photo:$photoId").fetchSemanticsNode()
         val rootOnScreen = windowOrigin()
         val bounds = node.boundsInWindow
@@ -98,6 +99,7 @@ class FingerDragTest {
             compose.pass(16)
         }
         note("hold over")
+        afterHold(photoId)
         val steps = 24
         val total = width * places
         for (i in 1..steps) {
@@ -144,9 +146,9 @@ class FingerDragTest {
         failure?.let { throw it }
     }
 
-    private fun scenario(name: String, jitter: Float) = withinSeconds(150) { scenarioBody(name, jitter) }
+    private fun scenario(name: String, jitter: Float, afterHold: (String) -> Unit = {}) = withinSeconds(150) { scenarioBody(name, jitter, afterHold) }
 
-    private fun scenarioBody(name: String, jitter: Float) {
+    private fun scenarioBody(name: String, jitter: Float, afterHold: (String) -> Unit) {
         val random = random("${FingerDragTest::class.qualifiedName}.$name")
         TestDocumentsProvider.reset(context)
         reset()
@@ -170,7 +172,7 @@ class FingerDragTest {
             compose.onNodeWithTag("photo-take").performScrollTo()
             compose.waitForIdle()
             note("strip in view")
-            val done = dragPhoto(before[0], places = 2, holdMs = 700, jitter = jitter)
+            val done = dragPhoto(before[0], places = 2, holdMs = 700, jitter = jitter, afterHold = afterHold)
             val expected = listOf(before[1], before[2], before[0], before[3])
             try {
                 compose.waitLabelled("the new order") { container.repository().photosForFinding(finding).map { it.id } == expected }
@@ -180,6 +182,8 @@ class FingerDragTest {
             }
             assertEquals(expected, container.repository().photosForFinding(finding).map { it.id })
             assertEquals(listOf(0, 1, 2, 3), container.repository().photosForFinding(finding).map { it.position })
+            // The owner has now moved a photo, so the hint that teaches it is done with.
+            assertEquals(com.streamlinemyjob.inspect.photo.HintStore.SHOW_TIMES, container.hints.shownCount(com.streamlinemyjob.inspect.photo.HintStore.MOVE_PHOTO))
             note("order checked")
         }
     }
@@ -193,4 +197,23 @@ class FingerDragTest {
     /** A thumb's hold moves a couple of millimetres (30 px is under 2 mm here); that is still a hold, not a scroll of the strip. */
     @Test
     fun aThumbThatWobblesAboutTwoMillimetresWhileHoldingThenDragsReordersThePhotos() = scenario("thumb", jitter = 30f)
+
+    /** Holding a photo buzzes once and lifts it (bigger, with a shadow: its state says "Lifted") before it moves; dropped, it is not lifted. */
+    @Test
+    fun holdingAPhotoBuzzesOnceAndLiftsItUntilItIsDropped() {
+        var liftsAtTheHold = -1
+        var stateAtTheHold: String? = null
+        scenario("lift", jitter = 2f) { photoId ->
+            compose.waitLabelled("the photo to be lifted") {
+                compose.onNodeWithTag("photo:$photoId").fetchSemanticsNode().config
+                    .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) == LIFTED
+            }
+            stateAtTheHold = compose.onNodeWithTag("photo:$photoId").fetchSemanticsNode().config
+                .getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription)
+            liftsAtTheHold = container.liftCount
+        }
+        assertEquals(LIFTED, stateAtTheHold)
+        assertEquals("one buzz and lift per hold", 1, liftsAtTheHold)
+        assertEquals(1, container.liftCount)
+    }
 }
