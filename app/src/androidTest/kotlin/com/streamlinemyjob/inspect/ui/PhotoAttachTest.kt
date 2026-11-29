@@ -10,7 +10,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -94,7 +96,7 @@ class PhotoAttachTest {
         TestHooks.useFakeCamera(images.mapIndexed { i, it -> FakeShot(it.width, it.height, it.pixels, rotations[i % rotations.size]) })
     }
 
-    private class Ids(val vehicle: String, val inspection: String, val finding: String, val reg: String, val areaList: String, val area: String)
+    private class Ids(val vehicle: String, val inspection: String, val finding: String, val area: String)
 
     /** A vehicle, an inspection and one finding through the repository. */
     private fun makeFinding(random: Random, areaValue: String? = null): Ids {
@@ -105,8 +107,7 @@ class PhotoAttachTest {
         val area = areaValue ?: repository.offeredValues(Role.AREA).pick(random).valueId
         val damage = repository.offeredValues(Role.DAMAGE).pick(random).valueId
         val finding = (repository.addFinding(inspection, area, damage, ActionChoice.NotChosen, null, false) as Ok).value
-        val stamp = repository.stampInfo(finding)!!
-        return Ids(vehicle, inspection, finding, stamp.regDisplay, stamp.areaListName, stamp.areaName)
+        return Ids(vehicle, inspection, finding, area)
     }
 
     private fun ComposeTestRule.openFinding(ids: Ids) {
@@ -182,7 +183,7 @@ class PhotoAttachTest {
             assertEquals((0 until n).toList(), saved.map { it.position })
             saved.forEachIndexed { i, photo ->
                 val source = i % images.size
-                assertSavedPhoto(photo, images[source], rotations[i % rotations.size], smoothSource = source % 7 != 3)
+                assertSavedPhoto(photo, images[source], rotations[source % rotations.size], smoothSource = source % 7 != 3)
             }
             if (n == 20) {
                 // The 21st: the shutter is off with the limit's text, and the Repository refuses it too.
@@ -238,12 +239,13 @@ class PhotoAttachTest {
             before.forEach { compose.waitForTag("photo:$it") }
             val width = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().size.width.toFloat()
             // The first photo is held and dragged two places to the right: A B C D -> B C A D.
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput {
-                down(center)
-                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
-                moveBy(Offset(2 * width, 0f))
-                up()
-            }
+            // Held long enough for the long press to fire (the test clock must run for that, so the gesture is in two calls), then dragged.
+            val longPress = 400L // the long press timeout is 400 ms
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(longPress + 400)
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { moveBy(Offset(width, 0f)) }
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { moveBy(Offset(width, 0f)) }
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { up() }
             val expected = listOf(before[1], before[2], before[0], before[3])
             compose.waitLabelled("the new order") { container.repository().photosForFinding(ids.finding).map { it.id } == expected }
             TestHooks.reopen()
@@ -375,15 +377,19 @@ class PhotoAttachTest {
         launch().use {
             compose.click("vehicle-row:${ids.vehicle}")
             compose.click("inspection-row:${ids.inspection}")
-            compose.waitForTag("finding-photos:${ids.finding}")
-            compose.waitForTag("finding-photos:${others[1]}")
-            compose.onNodeWithTag("finding-photos:${ids.finding}").assertTextContains("3")
-            compose.onNodeWithTag("finding-photos:${others[1]}").assertTextContains("1")
-            assertEquals(0, count("finding-photos:${others[0]}"))
-            assertEquals(2, compose.onAllNodes(SemanticsMatcher("finding-photos") { n ->
-                n.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("finding-photos:") == true
-            }).fetchSemanticsNodes().size)
+            // The list is lazy (the drawing is its first item): scroll to each row, then look for its mark (a row merges its children, so
+            // the mark is looked up in the unmerged tree).
+            val expected = mapOf(ids.finding to 3, others[0] to 0, others[1] to 1)
+            for ((id, n) in expected) {
+                compose.waitForTag("finding-add")
+                compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("finding-row:$id"))
+                compose.waitForTag("finding-row:$id")
+                val marks = compose.onAllNodes(hasTestTag("finding-photos:$id"), useUnmergedTree = true).fetchSemanticsNodes()
+                assertEquals("mark on $id", if (n == 0) 0 else 1, marks.size)
+                if (n > 0) compose.onNodeWithTag("finding-photos:$id", useUnmergedTree = true).assertTextContains("$n")
+            }
             // The drawing shows no photo mark: the finding editor has the strip and the count, and no `finding-photos` mark.
+            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("finding-row:${ids.finding}"))
             compose.click("finding-row:${ids.finding}")
             compose.waitForTag("photo-count")
             assertEquals(0, compose.onAllNodes(SemanticsMatcher("finding-photos") { n ->
