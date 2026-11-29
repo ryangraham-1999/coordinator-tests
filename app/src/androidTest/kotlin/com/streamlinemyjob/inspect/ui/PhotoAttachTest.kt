@@ -243,6 +243,7 @@ class PhotoAttachTest {
             // The first photo is held and dragged two places to the right: A B C D -> B C A D.
             // Press, hold (the events carry the time of a long press), drag two places to the right, release. Done in steps so a failure
             // says how far the gesture got.
+            PhotoDragLog.log.clear()
             val node = compose.onNodeWithTag("photo:${before[0]}")
             val x0 = node.fetchSemanticsNode().positionInRoot.x
             node.performTouchInput { down(center) }
@@ -264,7 +265,7 @@ class PhotoAttachTest {
             } catch (e: AssertionError) {
                 val now = container.repository().photosForFinding(ids.finding).map { before.indexOf(it.id) }
                 val errors = compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes().size
-                throw AssertionError("order is now $now (wanted [1, 2, 0, 3]); photo 0 x: start $x0, after first move $x1, after second $x2 (width $width); error nodes $errors")
+                throw AssertionError("order is now $now (wanted [1, 2, 0, 3]); photo 0 x: start $x0, after first move $x1, after second $x2 (width $width); error nodes $errors; log ${PhotoDragLog.log.joinToString(" | ")}")
             }
             TestHooks.reopen()
             assertEquals(expected, container.repository().photosForFinding(ids.finding).map { it.id })
