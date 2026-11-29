@@ -13,6 +13,11 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <!-- Test image provider (designs/stage-2-camera.md 4.7a): hands the gallery tests' generated pictures to ImageDecoder as content URIs. Debug build only. -->
+        <provider
+            android:name="com.streamlinemyjob.inspect.photo.TestImageProvider"
+            android:authorities="${applicationId}.testimages"
+            android:exported="false" />
     </application>
 
 </manifest>

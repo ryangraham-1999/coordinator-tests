@@ -53,6 +53,7 @@ class SelfTestTest {
         write(Sabotage.SEED, seed)
         write(Sabotage.LINKS, links)
         write(Sabotage.README, readme)
+        write(Sabotage.ALLOWED_PERMISSIONS, "# Stage 1: none.\n\${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION\n# Stage 2.\n${Sabotage.CAMERA_PERMISSION}\n")
         write("${Sabotage.CORE_TEST_DIR}/SomeTest.kt", "package x\n")
         write(".gitignore", "build/\n")
         git("add", "-A"); git("commit", "-q", "-m", "one")
@@ -72,6 +73,7 @@ class SelfTestTest {
                 "dupid" to File(clone, Sabotage.SEED).readText().let { t -> ID.findAll(t).map { it.groupValues[1] }.toList().let { it.size != it.toSet().size } },
                 "badlink" to File(clone, Sabotage.LINKS).readText().contains("no-such-region"),
                 "noreadme" to !File(clone, Sabotage.README).readText().contains("scripts/check`"),
+                "nocamera" to File(clone, Sabotage.ALLOWED_PERMISSIONS).readText().lines().none { it.trim() == Sabotage.CAMERA_PERMISSION },
                 "leftover" to File(clone, "build/leftover.txt").isFile,
             )
             calls += args to state
@@ -83,6 +85,7 @@ class SelfTestTest {
             if (only == null || "manifest" in only) {
                 if (state["internet"] == true) failures += "manifest: MANIFEST_DENIED android.permission.INTERNET (release, debug)"
                 if (state["backup"] == true) failures += "manifest: MANIFEST_BACKUP"
+                if (state["nocamera"] == true) failures += "manifest: MANIFEST_NOT_ALLOWED android.permission.CAMERA"
             }
             if (only == null || "seed" in only) {
                 if (state["dupid"] == true) failures += "seed: SEED_ID_DUP lists[0].values[1].id (planted)"
@@ -112,11 +115,11 @@ class SelfTestTest {
     }
 
     @Test
-    fun everyRunAsExpectedPassesSevenOfSevenWithTheCloneDeleted() {
+    fun everyRunAsExpectedPassesEightOfEightWithTheCloneDeleted() {
         pushedRepo()
         val (code, lines) = selftest(fakeCheck())
         assertEquals(lines.joinToString("\n"), 0, code)
-        assertEquals(8, lines.size)
+        assertEquals(9, lines.size)
         assertEquals("selftest clean                PASS (as expected)", lines[0])
         assertEquals("selftest failing-test         FAIL unit UNIT …SelfTestSabotage.fails (as expected)", lines[1])
         assertEquals("selftest internet             FAIL manifest MANIFEST_DENIED android.permission.INTERNET (release, debug) (as expected)", lines[2])
@@ -124,14 +127,15 @@ class SelfTestTest {
         assertEquals("selftest seed-dup-id          FAIL seed SEED_ID_DUP lists[0].values[1].id (planted) (as expected)", lines[4])
         assertEquals("selftest ${"links-unknown-region".padEnd(20)} FAIL seed LINKS_REGION_UNKNOWN links[0].region (planted) (as expected)", lines[5])
         assertEquals("selftest readme               FAIL docs DOCS_SCRIPT_MISSING check (as expected)", lines[6])
-        assertTrue(lines[7], Regex("SELFTEST PASS  7/7  time=\\d+m\\d\\ds").matches(lines[7]))
+        assertEquals("selftest ${"camera-not-allowed".padEnd(20)} FAIL manifest MANIFEST_NOT_ALLOWED android.permission.CAMERA (as expected)", lines[7])
+        assertTrue(lines[8], Regex("SELFTEST PASS  8/8  time=\\d+m\\d\\ds").matches(lines[8]))
     }
 
     @Test
     fun theCleanRunIsTheFullCheckWithASeedAndEachSabotageRunsOnlyItsPhasesOnAResetClone() {
         pushedRepo()
         selftest(fakeCheck())
-        assertEquals(7, calls.size)
+        assertEquals(8, calls.size)
         assertEquals("--seed", calls[0].first[0]); assertEquals(2, calls[0].first.size); calls[0].first[1].toLong()
         assertEquals(listOf("--only", "unit"), calls[1].first)
         assertEquals(listOf("--only", "build,manifest"), calls[2].first)
@@ -139,16 +143,18 @@ class SelfTestTest {
         assertEquals(listOf("--only", "seed"), calls[4].first)
         assertEquals(listOf("--only", "seed"), calls[5].first)
         assertEquals(listOf("--only", "docs"), calls[6].first)
+        assertEquals(listOf("--only", "build,manifest"), calls[7].first)
         // nothing planted in the clean run; each sabotage alone in its own run (the one before was reset)
-        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to false, "leftover" to false), calls[0].second)
-        assertEquals(mapOf("test" to true, "internet" to false, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to false, "leftover" to true), calls[1].second)
-        assertEquals(mapOf("test" to false, "internet" to true, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to false, "leftover" to true), calls[2].second)
-        assertEquals(mapOf("test" to false, "internet" to false, "backup" to true, "dupid" to false, "badlink" to false, "noreadme" to false, "leftover" to true), calls[3].second)
-        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to true, "badlink" to false, "noreadme" to false, "leftover" to true), calls[4].second)
-        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to false, "badlink" to true, "noreadme" to false, "leftover" to true), calls[5].second)
-        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to true, "leftover" to true), calls[6].second)
+        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to false, "nocamera" to false, "leftover" to false), calls[0].second)
+        assertEquals(mapOf("test" to true, "internet" to false, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to false, "nocamera" to false, "leftover" to true), calls[1].second)
+        assertEquals(mapOf("test" to false, "internet" to true, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to false, "nocamera" to false, "leftover" to true), calls[2].second)
+        assertEquals(mapOf("test" to false, "internet" to false, "backup" to true, "dupid" to false, "badlink" to false, "noreadme" to false, "nocamera" to false, "leftover" to true), calls[3].second)
+        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to true, "badlink" to false, "noreadme" to false, "nocamera" to false, "leftover" to true), calls[4].second)
+        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to false, "badlink" to true, "noreadme" to false, "nocamera" to false, "leftover" to true), calls[5].second)
+        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to true, "nocamera" to false, "leftover" to true), calls[6].second)
+        assertEquals(mapOf("test" to false, "internet" to false, "backup" to false, "dupid" to false, "badlink" to false, "noreadme" to false, "nocamera" to true, "leftover" to true), calls[7].second)
         // the clone keeps the repo's origin, so env and device see the same remote
-        assertEquals(List(7) { "https://github.com/$owner/$repo.git" }, origins)
+        assertEquals(List(8) { "https://github.com/$owner/$repo.git" }, origins)
         // the repo itself is untouched
         assertEquals("", git("status", "--porcelain"))
     }
@@ -186,7 +192,7 @@ class SelfTestTest {
         })
         assertEquals(1, code)
         assertEquals("selftest failing-test         CHECK PASS (only: unit)  place=cloud  … (expected FAIL unit UNIT; see build/check/selftest-failing-test.log)", lines[1])
-        assertTrue(lines.last(), lines.last().startsWith("SELFTEST FAIL  6/7  time="))
+        assertTrue(lines.last(), lines.last().startsWith("SELFTEST FAIL  7/8  time="))
         assertTrue(lines.last(), lines.last().endsWith("not as expected: failing-test"))
     }
 
@@ -199,7 +205,7 @@ class SelfTestTest {
         assertEquals(1, code)
         assertTrue(lines[2], lines[2].startsWith("selftest internet             FAIL build: BUILD e: something (expected FAIL manifest MANIFEST_DENIED android.permission.INTERNET;"))
         assertTrue(lines[3], lines[3].contains("(expected FAIL manifest MANIFEST_BACKUP;"))
-        assertTrue(lines.last(), lines.last().startsWith("SELFTEST FAIL  5/7") && lines.last().endsWith("internet, allow-backup"))
+        assertTrue(lines.last(), lines.last().startsWith("SELFTEST FAIL  5/8") && lines.last().endsWith("internet, allow-backup, camera-not-allowed"))
     }
 
     @Test
@@ -228,7 +234,7 @@ class SelfTestTest {
         val (code, lines) = selftest(fakeCheck(cleanPass = false))
         assertEquals(1, code)
         assertTrue(lines[0], lines[0].startsWith("selftest clean                CHECK FAIL  place=cloud  … (expected PASS; seed="))
-        assertTrue(lines.last(), lines.last().startsWith("SELFTEST FAIL  6/7") && lines.last().endsWith("not as expected: clean"))
+        assertTrue(lines.last(), lines.last().startsWith("SELFTEST FAIL  7/8") && lines.last().endsWith("not as expected: clean"))
     }
 
     @Test
@@ -237,7 +243,7 @@ class SelfTestTest {
         val (code, lines) = selftest(fakeCheck())
         assertEquals(1, code)
         assertEquals("selftest allow-backup         SELFTEST_ANCHOR allow-backup", lines[3])
-        assertEquals(6, calls.size) // no check is run for a sabotage that could not be planted
+        assertEquals(7, calls.size) // no check is run for a sabotage that could not be planted
         assertTrue(lines.last(), lines.last().endsWith("not as expected: allow-backup"))
     }
 
@@ -247,7 +253,7 @@ class SelfTestTest {
         val (code, lines) = selftest(fakeCheck())
         assertEquals(1, code)
         assertEquals("selftest seed-dup-id          SELFTEST_ANCHOR seed-dup-id", lines[4])
-        assertEquals(6, calls.size)
+        assertEquals(7, calls.size)
     }
 
     @Test
@@ -256,7 +262,7 @@ class SelfTestTest {
         val (code, lines) = selftest(fakeCheck())
         assertEquals(1, code)
         assertEquals("selftest ${"links-unknown-region".padEnd(20)} SELFTEST_ANCHOR links-unknown-region", lines[5])
-        assertEquals(6, calls.size)
+        assertEquals(7, calls.size)
     }
 
     @Test
@@ -265,7 +271,26 @@ class SelfTestTest {
         val (code, lines) = selftest(fakeCheck())
         assertEquals(1, code)
         assertEquals("selftest readme               SELFTEST_ANCHOR readme", lines[6])
-        assertEquals(6, calls.size)
+        assertEquals(7, calls.size)
+    }
+
+    @Test
+    fun anAllowlistWithoutTheCameraLineIsSelftestAnchorForCameraNotAllowed() {
+        pushedRepo()
+        write(Sabotage.ALLOWED_PERMISSIONS, "# nothing\n")
+        git("commit", "-q", "-am", "no camera line"); git("remote", "set-url", "origin", File(dir, "remote.git").path); git("push", "-q", "origin", "stage-x")
+        git("remote", "set-url", "origin", "https://github.com/$owner/$repo.git")
+        val (code, lines) = selftest(fakeCheck())
+        assertEquals(1, code)
+        assertEquals("selftest ${"camera-not-allowed".padEnd(20)} SELFTEST_ANCHOR camera-not-allowed", lines[7])
+        assertEquals(7, calls.size)
+    }
+
+    @Test
+    fun cameraNotAllowedRemovesOnlyTheCameraLine() {
+        val text = "# Stage 2\nandroid.permission.CAMERA\n# later\nandroid.permission.CAMERA_EXTRA\n"
+        assertEquals("# Stage 2\n# later\nandroid.permission.CAMERA_EXTRA\n", Sabotage.withoutLine(text, Sabotage.CAMERA_PERMISSION))
+        assertEquals(null, Sabotage.withoutLine("# Stage 2\nandroid.permission.CAMERA_EXTRA\n", Sabotage.CAMERA_PERMISSION))
     }
 
     @Test

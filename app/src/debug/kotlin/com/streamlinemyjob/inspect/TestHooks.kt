@@ -13,6 +13,10 @@ object TestHooks {
      * links loaded from [linksJson] (the bundled link file when not given; 4.26).
      */
     fun reset(seedJson: String, linksJson: String? = null) {
+        useRealCamera()
+        setFreeBytes(null)
+        setCameraPermission(null)
+        useGalleryPicks(null)
         container.deleteDatabaseFile()
         container.open(seedJson, linksJson)
     }
@@ -42,4 +46,32 @@ object TestHooks {
      */
     fun pickPhotoFolder(treeUri: android.net.Uri): com.streamlinemyjob.inspect.data.Result<String> =
         com.streamlinemyjob.inspect.photo.PhotoFolderPicker.accept(CoordinatorApp.current, container, treeUri) {}
+
+    /** Swaps the camera screen's source for a fake that hands back [shots] in turn (4.9). */
+    fun useFakeCamera(shots: List<com.streamlinemyjob.inspect.photo.FakeShot>) {
+        container.cameraSource = { com.streamlinemyjob.inspect.photo.FakeCameraSource(shots) }
+    }
+
+    /** Puts CameraX back (4.9). */
+    fun useRealCamera() {
+        container.cameraSource = { com.streamlinemyjob.inspect.photo.CameraXSource(CoordinatorApp.current) }
+    }
+
+    /** Overrides the free space the camera screen sees (null = the folder's real figure) (4.9). */
+    fun setFreeBytes(bytes: Long?) {
+        container.freeBytesOverride = bytes
+    }
+
+    /** Makes the camera permission read as granted or not granted without the system dialog (null = ask the system, 4.7). The tests cannot drive that dialog. */
+    fun setCameraPermission(granted: Boolean?) {
+        container.cameraPermissionOverride = granted
+    }
+
+    /**
+     * Makes "Add from gallery" take [uris] as what the picker returned, without the system picker, which the tests do not drive (4.7a, 4.9);
+     * null puts the real picker back.
+     */
+    fun useGalleryPicks(uris: List<android.net.Uri>?) {
+        container.galleryPickOverride = uris?.let { list -> { list } }
+    }
 }
