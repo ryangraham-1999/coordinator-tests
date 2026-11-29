@@ -245,8 +245,12 @@ class PhotoAttachTest {
             // says how far the gesture got.
             val node = compose.onNodeWithTag("photo:${before[0]}")
             val x0 = node.fetchSemanticsNode().positionInRoot.x
-            node.performTouchInput {
-                down(center)
+            node.performTouchInput { down(center) }
+            // The hold: the test clock runs past the long press time, and so does the real clock (a pointer-input timer can follow either).
+            compose.mainClock.advanceTimeBy(1_000)
+            val heldFrom = System.nanoTime()
+            compose.waitUntil(ScreenTestSupport.WAIT_MS) { System.nanoTime() - heldFrom > 700_000_000L }
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput {
                 advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
                 moveBy(Offset(width, 0f))
             }
