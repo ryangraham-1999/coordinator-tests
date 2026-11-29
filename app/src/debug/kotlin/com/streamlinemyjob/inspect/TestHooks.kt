@@ -16,6 +16,8 @@ object TestHooks {
         useRealCamera()
         setFreeBytes(null)
         setCameraPermission(null)
+        useGalleryPicks(null)
+        useFolderPick(null)
         container.deleteDatabaseFile()
         container.open(seedJson, linksJson)
     }
@@ -64,5 +66,18 @@ object TestHooks {
     /** Makes the camera permission read as granted or not granted without the system dialog (null = ask the system, 4.7). The tests cannot drive that dialog. */
     fun setCameraPermission(granted: Boolean?) {
         container.cameraPermissionOverride = granted
+    }
+
+    /**
+     * Makes "Add from gallery" take [uris] as what the picker returned, without the system picker, which the tests do not drive (4.7a, 4.9);
+     * null puts the real picker back.
+     */
+    fun useGalleryPicks(uris: List<android.net.Uri>?) {
+        container.galleryPickOverride = uris?.let { list -> { list } }
+    }
+
+    /** Makes "Pick folder" take [treeUri] without the system folder picker, which the tests do not drive (4.12); null puts the real picker back. */
+    fun useFolderPick(treeUri: android.net.Uri?) {
+        container.folderPickOverride = treeUri?.let { tree -> { tree } }
     }
 }
