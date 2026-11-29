@@ -241,16 +241,27 @@ class PhotoAttachTest {
             compose.onNodeWithTag("photo:${before[0]}").performScrollTo()
             val width = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().size.width.toFloat()
             // The first photo is held and dragged two places to the right: A B C D -> B C A D.
-            // Press, hold (the events carry the time of a long press), drag two places to the right, release.
-            compose.onNodeWithTag("photo:${before[0]}").performTouchInput {
+            // Press, hold (the events carry the time of a long press), drag two places to the right, release. Done in steps so a failure
+            // says how far the gesture got.
+            val node = compose.onNodeWithTag("photo:${before[0]}")
+            val x0 = node.fetchSemanticsNode().positionInRoot.x
+            node.performTouchInput {
                 down(center)
                 advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
                 moveBy(Offset(width, 0f))
-                moveBy(Offset(width, 0f))
-                up()
             }
+            val x1 = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().positionInRoot.x
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { moveBy(Offset(width, 0f)) }
+            val x2 = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().positionInRoot.x
+            compose.onNodeWithTag("photo:${before[0]}").performTouchInput { up() }
             val expected = listOf(before[1], before[2], before[0], before[3])
-            compose.waitLabelled("the new order") { container.repository().photosForFinding(ids.finding).map { it.id } == expected }
+            try {
+                compose.waitLabelled("the new order") { container.repository().photosForFinding(ids.finding).map { it.id } == expected }
+            } catch (e: AssertionError) {
+                val now = container.repository().photosForFinding(ids.finding).map { before.indexOf(it.id) }
+                val errors = compose.onAllNodes(hasTestTag("error")).fetchSemanticsNodes().size
+                throw AssertionError("order is now $now (wanted [1, 2, 0, 3]); photo 0 x: start $x0, after first move $x1, after second $x2 (width $width); error nodes $errors")
+            }
             TestHooks.reopen()
             assertEquals(expected, container.repository().photosForFinding(ids.finding).map { it.id })
             assertEquals(listOf(0, 1, 2, 3), container.repository().photosForFinding(ids.finding).map { it.position })
