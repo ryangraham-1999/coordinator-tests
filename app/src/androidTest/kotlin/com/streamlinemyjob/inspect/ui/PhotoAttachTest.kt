@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -236,6 +237,8 @@ class PhotoAttachTest {
         launch().use {
             compose.openFinding(ids)
             before.forEach { compose.waitForTag("photo:$it") }
+            // Touch input is injected at the node's place on the screen, so the strip must be scrolled into view first.
+            compose.onNodeWithTag("photo:${before[0]}").performScrollTo()
             val width = compose.onNodeWithTag("photo:${before[0]}").fetchSemanticsNode().size.width.toFloat()
             // The first photo is held and dragged two places to the right: A B C D -> B C A D.
             // Press, hold (the events carry the time of a long press), drag two places to the right, release.
