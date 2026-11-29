@@ -32,6 +32,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -59,6 +62,13 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                     .size(itemWidth)
                     .zIndex(if (dragging) 1f else 0f)
                     .testTag("photo:${item.id}")
+                    // The same reorder without a finger drag, for screen readers and switch access.
+                    .semantics {
+                        customActions = buildList {
+                            if (index > 0) add(CustomAccessibilityAction("Move earlier") { onMove(item.id, index - 1); true })
+                            if (index < items.size - 1) add(CustomAccessibilityAction("Move later") { onMove(item.id, index + 1); true })
+                        }
+                    }
                     .pointerInput(item.id, index, items.size) {
                         val longPress = viewConfiguration.longPressTimeoutMillis
                         val slop = viewConfiguration.touchSlop
