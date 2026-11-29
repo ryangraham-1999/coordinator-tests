@@ -30,14 +30,16 @@ class PhotoFolderViewModel(private val container: AppContainer) : ViewModel() {
     var error by mutableStateOf<String?>(null)
         private set
 
-    fun picked(context: android.content.Context, uri: Uri?, done: () -> Unit) {
+    fun picked(context: android.content.Context, uri: Uri?, done: () -> Unit, persist: Boolean = true) {
         if (uri == null) return // the owner left the picker without choosing
         viewModelScope.launch {
             val result = io {
                 PhotoFolderPicker.accept(context.applicationContext, container, uri) {
-                    context.contentResolver.takePersistableUriPermission(
-                        it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                    )
+                    if (persist) {
+                        context.contentResolver.takePersistableUriPermission(
+                            it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
+                    }
                 }
             }
             when (result) {
@@ -74,7 +76,11 @@ fun PhotoFolderScreen(container: AppContainer, changing: Boolean, done: () -> Un
             )
         }
         Button(
-            onClick = { picker.launch(DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "primary:Documents")) },
+            onClick = {
+                // The debug hook stands in for the system folder picker (the tests do not drive it); the test provider needs no kept access.
+                val hook = container.folderPickOverride
+                if (hook != null) vm.picked(context, hook(), done, persist = false) else picker.launch(DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
+            },
             modifier = Modifier.testTag("photo-folder-pick"),
         ) { Text("Pick folder") }
         ErrorText(vm.error)

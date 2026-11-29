@@ -33,6 +33,8 @@ import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.core.Dates
 import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.Mileage
+import com.streamlinemyjob.inspect.core.DeleteText
+import com.streamlinemyjob.inspect.data.InspectionCounts
 import com.streamlinemyjob.inspect.data.Dot
 import com.streamlinemyjob.inspect.data.Inspection
 import com.streamlinemyjob.inspect.data.TapResult
@@ -54,6 +56,11 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
     var photoCounts by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
     var confirmingDelete by mutableStateOf(false)
+        private set
+
+    /** What the delete would remove, read when the dialog opens (4.7, C8). */
+    var deleteCounts by mutableStateOf(InspectionCounts(0, 0))
+        private set
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -103,6 +110,17 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
         }
     }
 
+    fun askDelete() {
+        viewModelScope.launch {
+            deleteCounts = io { container.repository().countsForInspection(inspectionId) }
+            confirmingDelete = true
+        }
+    }
+
+    fun cancelDelete() {
+        confirmingDelete = false
+    }
+
     fun delete(deleted: () -> Unit) {
         viewModelScope.launch {
             val result = io { container.repository().deleteInspection(inspectionId) }
@@ -132,7 +150,7 @@ fun InspectionScreen(
         title = vm.reg,
         actions = {
             TextButton(onClick = { inspection?.let { edit(it.vehicleId) } }, modifier = Modifier.testTag("inspection-edit")) { Text("Edit") }
-            TextButton(onClick = { vm.confirmingDelete = true }, modifier = Modifier.testTag("inspection-delete")) { Text("Delete") }
+            TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("inspection-delete")) { Text("Delete") }
         },
     ) {
         ErrorText(vm.error)
@@ -179,11 +197,11 @@ fun InspectionScreen(
     }
     if (vm.confirmingDelete) {
         AlertDialog(
-            onDismissRequest = { vm.confirmingDelete = false },
-            title = { Text("Delete this inspection?") },
-            text = { Text("Its findings are deleted with it.") },
+            onDismissRequest = vm::cancelDelete,
+            title = { Text(DeleteText.INSPECTION_TITLE) },
+            text = { Text(DeleteText.inspectionBody(vm.deleteCounts.findings, vm.deleteCounts.photos), modifier = Modifier.testTag("delete-text")) },
             confirmButton = { TextButton(onClick = { vm.delete(deleted) }, modifier = Modifier.testTag("confirm")) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { vm.confirmingDelete = false }, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = vm::cancelDelete, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
         )
     }
 }

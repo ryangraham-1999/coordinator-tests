@@ -497,6 +497,32 @@ class Repository(
         return result
     }
 
+    /** One photo by its id, or null (the photo viewer, 4.7). */
+    fun photo(photoId: String): Photo? = photos.get(photoId)
+
+    /**
+     * The storage report's figures (4.8), read from the folder and the `photo` table together, never from the table alone: [knownFiles] and
+     * [knownBytes] are the files in the folder that a row points to and their lengths, [missing] the rows whose file is not there,
+     * [unknown] the other files in the folder (the app's own `.part` leftovers are not counted, they are swept), [reduced] the rows saved
+     * smaller to fit. Null when the folder is not ready. Blocks, and throws [java.io.IOException] if the folder cannot be listed.
+     */
+    fun storageFigures(): StorageFigures? {
+        val f = folder ?: return null
+        if (!f.isReady()) return null
+        val rows = photos.all()
+        val listed = f.list()
+        val onDisk = listed.associate { it.relPath to it.length }
+        val known = rows.filter { it.relPath in onDisk }
+        val knownPaths = known.mapTo(HashSet()) { it.relPath }
+        return StorageFigures(
+            knownFiles = known.size,
+            knownBytes = known.sumOf { onDisk.getValue(it.relPath) },
+            missing = rows.size - known.size,
+            unknown = listed.count { it.relPath !in knownPaths && !it.relPath.endsWith(PhotoFolder.PART) },
+            reduced = rows.count { it.reduced },
+        )
+    }
+
     /** A finding's photos by `position` (4.5). */
     fun photosForFinding(findingId: String): List<Photo> = photos.forFinding(findingId)
 

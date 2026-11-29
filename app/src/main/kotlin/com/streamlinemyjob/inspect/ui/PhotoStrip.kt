@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -46,10 +47,10 @@ class PhotoItem(val id: String, val thumbnail: Bitmap?)
 /**
  * The row of small photos of a finding (designs/stage-2-camera.md 4.7), in position order, each tagged `photo:<id>`; a photo whose file
  * is missing is a grey box tagged `photo-missing:<id>`. Press and hold a photo, drag it left or right and release: [onMove] is called
- * once, on release, with the place it was dropped (C5).
+ * once, on release, with the place it was dropped (C5). A tap opens the photo in the viewer ([onOpen], 4.7).
  */
 @Composable
-fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int) -> Unit) {
+fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int) -> Unit, onOpen: (photoId: String) -> Unit = {}) {
     val itemWidth = 80.dp
     val itemPx = with(LocalDensity.current) { itemWidth.toPx() }
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -62,8 +63,11 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                     .size(itemWidth)
                     .zIndex(if (dragging) 1f else 0f)
                     .testTag("photo:${item.id}")
-                    // The same reorder without a finger drag, for screen readers and switch access.
+                    // A click action for the viewer (and for accessibility) that does not merge the item's children into one node, so
+                    // `photo-missing:<id>` stays findable. A finger's tap is handled in the gesture below. The same reorder without a
+                    // finger drag is offered as custom actions, for screen readers and switch access.
                     .semantics {
+                        onClick { onOpen(item.id); true }
                         customActions = buildList {
                             if (index > 0) add(CustomAccessibilityAction("Move earlier") { onMove(item.id, index - 1); true })
                             if (index < items.size - 1) add(CustomAccessibilityAction("Move later") { onMove(item.id, index + 1); true })
@@ -77,11 +81,13 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                             // Phase 1: held still long enough (by the clock, or by the time the events themselves carry). A move beyond the
                             // touch slop before that is a scroll of the strip, which is left to it.
                             var ended = false
+                            var tapped = false
                             withTimeoutOrNull(longPress) {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                                     if (change == null || change.changedToUpIgnoreConsumed()) {
                                         ended = true
+                                        tapped = change != null // lifted before the long press, without moving: a tap
                                         return@withTimeoutOrNull
                                     }
                                     if (change.uptimeMillis - down.uptimeMillis >= longPress) {
@@ -95,7 +101,10 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                                     }
                                 }
                             }
-                            if (ended) return@awaitEachGesture
+                            if (ended) {
+                                if (tapped) onOpen(item.id)
+                                return@awaitEachGesture
+                            }
                             draggingId = item.id
                             // Phase 2: dragged until released.
                             while (true) {

@@ -26,6 +26,8 @@ object Messages {
     /** 4.5: what the owner sees for a photo that could not be saved (`PHOTO_TOO_BIG`, `PHOTO_BAD`, `PHOTO_WRITE`, `CAMERA_CAPTURE`). */
     const val PHOTO_NOT_SAVED = "The photo could not be saved. Try again."
     const val PHOTO_LIMIT = "This finding has 20 photos, the most it can hold."
+    const val GALLERY_ONE_FAILED = "One photo could not be added."
+    fun galleryManyFailed(n: Int) = "$n photos could not be added."
     const val LOW_SPACE = "Phone storage is nearly full (under 500 MB free)."
     const val CAMERA_DENIED = "The camera is off for Coordinator. Allow it in the phone's settings to take photos."
 

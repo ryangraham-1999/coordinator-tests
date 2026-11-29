@@ -58,6 +58,12 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     @Volatile var freeBytesOverride: Long? = null
     @Volatile var cameraPermissionOverride: Boolean? = null
 
+    /** Debug hook (4.7a, 4.9): what the gallery picker "returns" when set, so the tests need not drive the system picker (null = the real picker). */
+    /** Debug hook (4.12): the tree the folder screen "picks" when set, in place of the system folder picker (null = the real picker). */
+    @Volatile var folderPickOverride: (() -> android.net.Uri)? = null
+
+    @Volatile var galleryPickOverride: (() -> List<android.net.Uri>)? = null
+
     /** Free space in the photo folder's volume, or the hook's figure. */
     fun freeBytes(): Long = freeBytesOverride ?: photoFolder.freeBytes()
 

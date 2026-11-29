@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.core.Dates
 import com.streamlinemyjob.inspect.core.Mileage
+import com.streamlinemyjob.inspect.core.DeleteText
 import com.streamlinemyjob.inspect.data.Inspection
 import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.Refused
@@ -141,13 +142,8 @@ fun VehicleScreen(
     vm.deleteCounts?.let { counts ->
         AlertDialog(
             onDismissRequest = vm::cancelDelete,
-            title = { Text("Delete $reg?") },
-            text = {
-                Text(
-                    "This also deletes its ${countOf(counts.inspections, "inspection", "inspections")} " +
-                        "and ${countOf(counts.findings, "finding", "findings")}.",
-                )
-            },
+            title = { Text(DeleteText.vehicleTitle(reg)) },
+            text = { Text(DeleteText.vehicleBody(counts.inspections, counts.findings, counts.photos), modifier = Modifier.testTag("delete-text")) },
             confirmButton = { TextButton(onClick = { vm.delete(deleted) }, modifier = Modifier.testTag("confirm")) { Text("Delete") } },
             dismissButton = { TextButton(onClick = vm::cancelDelete, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
         )
