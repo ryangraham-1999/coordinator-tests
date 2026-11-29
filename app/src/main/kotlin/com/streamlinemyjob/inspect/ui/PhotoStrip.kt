@@ -37,9 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
-/** TEMPORARY diagnostics for the drag test. */
-object PhotoDragLog { val log = java.util.concurrent.CopyOnWriteArrayList<String>() }
-
 /** One small photo of the strip: [thumbnail] is null when the file is missing from the photo folder (4.7). */
 class PhotoItem(val id: String, val thumbnail: Bitmap?)
 
@@ -67,14 +64,12 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                         val slop = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            PhotoDragLog.log += "down ${item.id.take(4)} i=$index t=${down.uptimeMillis}"
                             // Phase 1: held still long enough (by the clock, or by the time the events themselves carry). A move beyond the
                             // touch slop before that is a scroll of the strip, which is left to it.
                             var ended = false
                             withTimeoutOrNull(longPress) {
                                 while (true) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                    PhotoDragLog.log += "p1 dt=${change?.uptimeMillis?.minus(down.uptimeMillis)} dx=${change?.positionChange()?.x} up=${change?.changedToUpIgnoreConsumed()}"
                                     if (change == null || change.changedToUpIgnoreConsumed()) {
                                         ended = true
                                         return@withTimeoutOrNull
@@ -90,19 +85,16 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                                     }
                                 }
                             }
-                            PhotoDragLog.log += "p1 end ended=$ended dragX=$dragX"
                             if (ended) return@awaitEachGesture
                             draggingId = item.id
                             // Phase 2: dragged until released.
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                PhotoDragLog.log += "p2 dx=${change?.positionChange()?.x} up=${change?.changedToUpIgnoreConsumed()}"
                                 if (change == null || change.changedToUpIgnoreConsumed()) break
                                 dragX += change.positionChange().x
                                 change.consume()
                             }
                             val to = (index + (dragX / itemPx).roundToInt()).coerceIn(0, items.size - 1)
-                            PhotoDragLog.log += "end to=$to index=$index dragX=$dragX itemPx=$itemPx"
                             draggingId = null
                             dragX = 0f
                             if (to != index) onMove(item.id, to)
