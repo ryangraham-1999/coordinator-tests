@@ -511,6 +511,12 @@ class Repository(
         Ok(treeUri)
     }
 
+    /** Unsets the photo folder (4.9, `TestHooks.clearPhotoFolder`). Files already in the folder are not touched. */
+    fun clearPhotoFolder(): Result<String> = write {
+        settings.delete(AppSetting.PHOTO_FOLDER)
+        Ok("")
+    }
+
     // ---- Offered values (4.12) ----
 
     /**

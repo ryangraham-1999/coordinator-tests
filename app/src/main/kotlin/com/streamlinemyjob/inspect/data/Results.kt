@@ -111,6 +111,9 @@ object RepoCodes {
     /** 4.5: the photo folder is not set or not ready; the folder screen opens instead of a text (4.12). */
     const val PHOTO_FOLDER_NOT_SET = "PHOTO_FOLDER_NOT_SET"
 
+    /** 4.12: the folder the owner picked cannot be written (a read-only folder, one the app has no access to); the detail says why. */
+    const val PHOTO_FOLDER_UNUSABLE = "PHOTO_FOLDER_UNUSABLE"
+
     /** 4.5: not a JPEG, empty, over the cap, a size or a quality outside the rules; the detail says which. */
     const val PHOTO_BAD = "PHOTO_BAD"
 

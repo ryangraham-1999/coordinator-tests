@@ -21,7 +21,9 @@ object Routes {
     const val SETTINGS = "settings"
     const val LIST_EDITOR = "list/{listId}"
     const val REGION_LINKS = "region-links"
+    const val PHOTO_FOLDER = "photo-folder?changing={changing}"
 
+    fun photoFolder(changing: Boolean = false) = if (changing) "photo-folder?changing=true" else "photo-folder"
     fun vehicleForm(vehicleId: String? = null) = if (vehicleId == null) "vehicle-form" else "vehicle-form?vehicleId=$vehicleId"
     fun vehicle(vehicleId: String) = "vehicle/$vehicleId"
     fun inspectionForm(vehicleId: String, inspectionId: String? = null) =
@@ -52,7 +54,11 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 container,
                 openList = { nav.navigate(Routes.listEditor(it)) },
                 openRegionLinks = { nav.navigate(Routes.REGION_LINKS) },
+                openPhotoFolder = { nav.navigate(Routes.photoFolder(changing = true)) },
             )
+        }
+        composable(Routes.PHOTO_FOLDER, arguments = listOf(optional("changing"))) { entry ->
+            PhotoFolderScreen(container, changing = entry.arguments?.getString("changing") == "true", done = { nav.popBackStack() })
         }
         composable(Routes.REGION_LINKS) { RegionLinksScreen(container) }
         composable(Routes.LIST_EDITOR, arguments = listOf(navArgument("listId") { type = NavType.StringType })) { entry ->
@@ -126,6 +132,7 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
             val y = entry.arguments?.getString("dotY")?.toDoubleOrNull()
             FindingEditorScreen(
                 container, inspectionId, entry.arguments?.getString("findingId"), done = { nav.popBackStack() },
+                openPhotoFolder = { nav.navigate(Routes.photoFolder()) },
                 startDot = if (x != null && y != null) Dot(x, y) else null,
             )
         }

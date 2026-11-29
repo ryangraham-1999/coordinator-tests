@@ -23,4 +23,23 @@ object TestHooks {
         c.close()
         c.database()
     }
+
+    /** Sets the photo folder to [treeUri], a tree of `TestDocumentsProvider`, without the picker (4.9). */
+    fun usePhotoFolder(treeUri: android.net.Uri) {
+        val result = container.repository().setPhotoFolder(treeUri.toString())
+        check(result is com.streamlinemyjob.inspect.data.Ok) { "usePhotoFolder refused: $result" }
+    }
+
+    /** Unsets the photo folder (4.9). The files already in it stay where they are. */
+    fun clearPhotoFolder() {
+        val result = container.repository().clearPhotoFolder()
+        check(result is com.streamlinemyjob.inspect.data.Ok) { "clearPhotoFolder refused: $result" }
+    }
+
+    /**
+     * What happens after the folder picker returns [treeUri] (4.12: the write check, `.nomedia`, saving the setting), without the
+     * system picker, which the tests do not drive. The test provider needs no persisted access, so none is taken.
+     */
+    fun pickPhotoFolder(treeUri: android.net.Uri): com.streamlinemyjob.inspect.data.Result<String> =
+        com.streamlinemyjob.inspect.photo.PhotoFolderPicker.accept(CoordinatorApp.current, container, treeUri) {}
 }
