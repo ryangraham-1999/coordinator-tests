@@ -58,8 +58,6 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                 Modifier
                     .size(itemWidth)
                     .zIndex(if (dragging) 1f else 0f)
-                    .offset { IntOffset(if (dragging) dragX.roundToInt() else 0, 0) }
-                    .padding(4.dp)
                     .testTag("photo:${item.id}")
                     .pointerInput(item.id, index, items.size) {
                         val longPress = viewConfiguration.longPressTimeoutMillis
@@ -101,7 +99,11 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                             dragX = 0f
                             if (to != index) onMove(item.id, to)
                         }
-                    },
+                    }
+                    // After the pointer input, so the finger's position is measured on the node that stays put (an offset before it would
+                    // cancel the drag's own movement).
+                    .offset { IntOffset(if (dragging) dragX.roundToInt() else 0, 0) }
+                    .padding(4.dp),
             ) {
                 if (item.thumbnail != null) {
                     Image(item.thumbnail.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clipToBounds())
