@@ -78,6 +78,7 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                         val slop = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            android.util.Log.i("SMJ_DRAG", "down ${item.id.take(4)} index=$index")
                             // Phase 1: held still long enough (by the clock, or by the time the events themselves carry). A move beyond the
                             // touch slop before that is a scroll of the strip, which is left to it.
                             var ended = false
@@ -101,6 +102,7 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                                     }
                                 }
                             }
+                            android.util.Log.i("SMJ_DRAG", "phase1 over ended=$ended tapped=$tapped")
                             if (ended) {
                                 if (tapped) onOpen(item.id)
                                 return@awaitEachGesture
@@ -113,6 +115,7 @@ fun PhotoStrip(items: List<PhotoItem>, onMove: (photoId: String, toPosition: Int
                                 dragX += change.positionChange().x
                                 change.consume()
                             }
+                            android.util.Log.i("SMJ_DRAG", "released dragX=$dragX")
                             val to = (index + (dragX / itemPx).roundToInt()).coerceIn(0, items.size - 1)
                             draggingId = null
                             dragX = 0f
