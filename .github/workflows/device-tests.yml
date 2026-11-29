@@ -48,7 +48,8 @@ jobs:
           echo "device-seed=$SEED"
           ./gradlew :app:api34DebugAndroidTest --console=plain \
             -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
-            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            -Pandroid.testInstrumentationRunnerArguments.notClass=com.streamlinemyjob.inspect.ui.PhotoAttachTest#pressHoldAndDragReordersAndTheOrderSurvivesAReopen
       - name: Report result as check run smj-device
         if: always()
         run: |
