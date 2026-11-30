@@ -18,6 +18,10 @@ object TestHooks {
         setCameraPermission(null)
         useGalleryPicks(null)
         useFolderPick(null)
+        container.outsideOverride = null
+        useCsvPick(null)
+        useContactPick(null)
+        com.streamlinemyjob.inspect.people.TestImportProvider.reset()
         container.hints.reset()
         container.liftCount = 0
         container.deleteDatabaseFile()
@@ -81,5 +85,29 @@ object TestHooks {
     /** Makes "Pick folder" take [treeUri] without the system folder picker, which the tests do not drive (4.12); null puts the real picker back. */
     fun useFolderPick(treeUri: android.net.Uri?) {
         container.folderPickOverride = treeUri?.let { tree -> { tree } }
+    }
+
+    /** Makes Call, Text and Email record their requests instead of starting another app (4.10). Starts a new, empty record. */
+    fun recordOutside() {
+        container.outsideOverride = com.streamlinemyjob.inspect.people.RecordingOutside()
+    }
+
+    /** The recorded `(action, data)` pairs, oldest first (4.10); empty when [recordOutside] was not called. */
+    fun outsideRequests(): List<Pair<String, String>> =
+        (container.outsideOverride as? com.streamlinemyjob.inspect.people.RecordingOutside)?.requests.orEmpty()
+
+    /** Makes the recorder answer false (no app can do that) or true again (4.10). */
+    fun outsideFails(fails: Boolean) {
+        (container.outsideOverride as? com.streamlinemyjob.inspect.people.RecordingOutside)?.fails = fails
+    }
+
+    /** Makes "From a CSV file" take [uri] as what the file picker returned, without the system picker, which the tests do not drive (4.9, 4.10); null puts the real picker back. */
+    fun useCsvPick(uri: android.net.Uri?) {
+        container.csvPickOverride = uri?.let { u -> { u } }
+    }
+
+    /** Makes "From contacts" take [uri] as what the contact picker returned (4.7, 4.10); null puts the real picker back. */
+    fun useContactPick(uri: android.net.Uri?) {
+        container.contactPickOverride = uri?.let { u -> { u } }
     }
 }

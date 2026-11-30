@@ -26,9 +26,19 @@ open class PassThroughPort(val inner: RepositoryPort) : RepositoryPort {
     override fun renameList(listId: String, rawName: String): PortResult = inner.renameList(listId, rawName)
     override fun addValue(listId: String, rawName: String): PortResult = inner.addValue(listId, rawName)
     override fun addAreaList(rawName: String): PortResult = inner.addAreaList(rawName)
+    override fun removeValue(valueId: String): PortResult = inner.removeValue(valueId)
+    override fun restoreValue(valueId: String): PortResult = inner.restoreValue(valueId)
     override fun addPhoto(findingId: String, jpeg: ByteArray, width: Int, height: Int, quality: Int, reduced: Boolean): PortResult =
         inner.addPhoto(findingId, jpeg, width, height, quality, reduced)
     override fun movePhoto(photoId: String, toPosition: Int): PortResult = inner.movePhoto(photoId, toPosition)
+    override fun addPerson(fields: com.streamlinemyjob.inspect.testdata.PortPerson, actionIds: Set<String>, confirmedSameName: Boolean): PortResult =
+        inner.addPerson(fields, actionIds, confirmedSameName)
+    override fun editPerson(personId: String, fields: com.streamlinemyjob.inspect.testdata.PortPerson, actionIds: Set<String>, confirmedSameName: Boolean): PortResult =
+        inner.editPerson(personId, fields, actionIds, confirmedSameName)
+    override fun deletePerson(personId: String): PortResult = inner.deletePerson(personId)
+    override fun linkContractor(actionId: String, personId: String): PortResult = inner.linkContractor(actionId, personId)
+    override fun unlinkContractor(actionId: String, personId: String): PortResult = inner.unlinkContractor(actionId, personId)
+    override fun setDefaultContractor(actionId: String, personId: String): PortResult = inner.setDefaultContractor(actionId, personId)
     override fun zone(): java.time.ZoneId = inner.zone()
     override fun snapshot(): Snapshot = inner.snapshot()
     override fun setTime(epochMillis: Long) = inner.setTime(epochMillis)

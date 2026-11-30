@@ -25,8 +25,8 @@ import java.util.UUID
  * exported schema file, filled by plain SQL from a generated snapshot, upgraded, validated against the new
  * version's file, opened with the loader, and read back. Version 1 to 2: every finding that had no action
  * reads "No action". Version 2 to 3: nothing changes except that every vehicle and list is a `car`, no
- * finding has a dot, and the region-link loader makes one row per region of the drawing. The current database is version 4 (stage 2),
- * so the upgraded database is opened with `MIGRATION_3_4` as well; `PhotoMigrationTest` is the test of that step.
+ * finding has a dot, and the region-link loader makes one row per region of the drawing. The current database is version 5 (stage 3),
+ * so the upgraded database is opened with `MIGRATION_3_4` and `MIGRATION_4_5` as well; `PhotoMigrationTest` and `PersonMigrationTest` test those steps.
  */
 @RunWith(RobolectricTestRunner::class)
 class MigrationTest {
@@ -98,7 +98,7 @@ class MigrationTest {
             helper.createDatabase(name, from).use { fill(it, s, from); prepare(it) }
             helper.runMigrationsAndValidate(name, 3, true, *migrations.toTypedArray()).close()
             val db = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(*migrations.toTypedArray(), MIGRATION_3_4).allowMainThreadQueries().build()
+                .addMigrations(*migrations.toTypedArray(), MIGRATION_3_4, MIGRATION_4_5).allowMainThreadQueries().build()
             try {
                 assertEquals("no region link before the loader", 0, db.regionLinkDao().all().size)
                 RegionLinkLoader.run(db, drawing, ConfirmedDrawing.links)
@@ -112,9 +112,18 @@ class MigrationTest {
         }
     }
 
+    /**
+     * Whether findings with an action can exist: a generated seed may have an empty action list (one in sixty-one do),
+     * and then every finding is without an action (`true` only).
+     */
+    private fun expectedActionStates(before: Snapshot): Set<Boolean> {
+        val offered = before.values.count { v -> !v.removed && before.lists.first { it.id == v.listId }.let { it.role == com.streamlinemyjob.inspect.core.Role.ACTION && !it.removed } }
+        return if (offered > 0) setOf(true, false) else setOf(true)
+    }
+
     private fun threeActionStates(before: Snapshot) {
         val states = before.findings.groupBy { it.actionValueId == null }
-        assertTrue("the data has findings with and without an action", states.keys == setOf(true, false))
+        assertTrue("the data has findings with and without an action", states.keys == expectedActionStates(before))
         val withoutAction = before.findings.filter { it.actionValueId == null }
         assertTrue("both \"No action\" and \"not chosen yet\" are in the data", withoutAction.map { it.noAction }.toSet() == setOf(true, false))
     }
@@ -131,7 +140,7 @@ class MigrationTest {
     private fun check1to3(seedText: String) {
         val before = generated(seedText)
         val states = before.findings.groupBy { it.actionValueId == null }
-        assertTrue("the data has findings with and without an action", states.keys == setOf(true, false))
+        assertTrue("the data has findings with and without an action", states.keys == expectedActionStates(before))
         val expected = upgradedTo2(before)
         val after = upgrade(before, 1, listOf(MIGRATION_1_2, MIGRATION_2_3))
         Snapshot.assertSame(expected.copy(regionLinks = expectedLinks(expected)), after, "version 1 to 3: snapshot differs")
@@ -192,7 +201,7 @@ class MigrationTest {
             helper.createDatabase(name, 2).use { fill(it, before, 2) }
             helper.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3).close()
             val db = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4).allowMainThreadQueries().build()
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).allowMainThreadQueries().build()
             try {
                 val first = RegionLinkLoader.run(db, drawing, ConfirmedDrawing.links)
                 assertEquals(drawing.regions.size, first.linked + first.notLinked)
