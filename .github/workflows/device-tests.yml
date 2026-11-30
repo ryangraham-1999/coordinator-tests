@@ -27,8 +27,8 @@ jobs:
         include:
           - { shard: 0, seed: '8567741057813782331' }
           - { shard: 1, seed: '8567741057813782331' }
-          - { shard: 2, seed: '111' }
-          - { shard: 3, seed: '222' }
+          - { shard: 2, seed: '-6056702826012247721' }
+          - { shard: 3, seed: '-6056702826012247721' }
     env:
       ANDROID_HOME: ${{ github.workspace }}/../android-sdk
       ANDROID_SDK_ROOT: ${{ github.workspace }}/../android-sdk
@@ -59,7 +59,8 @@ jobs:
           echo "device-seed=$SEED"
           ./gradlew :app:api34DebugAndroidTest --console=plain \
             -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest \
+            -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
+            -Pandroid.testInstrumentationRunnerArguments.shardIndex=0 \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
       - name: Print crashes from logcat
         if: always()
@@ -67,7 +68,7 @@ jobs:
           find app/build/outputs/androidTest-results -type f | head -50
           for f in $(find app/build/outputs/androidTest-results -type f -name '*logcat*'); do
             echo "=== $f"
-            grep -n -A80 -E 'FATAL EXCEPTION|runDetachLifecycle' "$f" | head -400
+            grep -n -B5 -A120 -E 'FATAL EXCEPTION|runDetachLifecycle|AndroidRuntime' "$f" | head -400
           done
       # actions/upload-artifact v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
