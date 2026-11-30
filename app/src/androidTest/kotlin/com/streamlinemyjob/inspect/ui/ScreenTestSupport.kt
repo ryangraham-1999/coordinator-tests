@@ -126,15 +126,29 @@ object ScreenTestSupport {
      * there yet. Never scroll with a bare `performScrollToNode` right after opening a screen or changing a filter.
      */
     fun ComposeTestRule.scrollListTo(listTag: String, tag: String) {
+        // The list can grow after the scroll (Settings' list rows load a moment after the screen opens and push every later item, such as the
+        // storage report, off the screen), so the scroll counts as done only when the row is showing and the list's length has not changed for SETTLE_MS.
+        var lastMax = Float.NaN
+        var stableSince = 0L
         waitLabelled("to scroll $listTag to $tag") {
             try {
                 onNodeWithTag(listTag).performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
-                true
             } catch (e: AssertionError) {
-                false
+                stableSince = 0L
+                return@waitLabelled false
             }
+            waitForIdle()
+            val range = onNodeWithTag(listTag).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+            val max = range?.maxValue?.invoke() ?: Float.NaN
+            val showing = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+            val now = System.currentTimeMillis()
+            if (!showing || max != lastMax || stableSince == 0L) stableSince = now
+            lastMax = max
+            showing && now - stableSince >= SETTLE_MS
         }
     }
+
+    private const val SETTLE_MS = 400L
 
     /** Opens the "More" menu (`top-more`) unless its item [item] is already showing (stage 4: Delete moved into it, T3), and waits for the item. */
     fun ComposeTestRule.openMore(item: String) {
