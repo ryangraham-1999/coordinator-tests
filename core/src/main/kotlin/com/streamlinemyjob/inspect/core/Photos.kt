@@ -108,22 +108,42 @@ object Photos {
     private fun halfUp(value: Long, divisor: Long): Long = (value + divisor / 2) / divisor
 
     /**
-     * The stamp's text (4.13): `<reg display> · <inspection date DD/MM/YYYY> · <area list name> › <area name>`.
-     * [regDisplay] is `Reg.display`; the names are as the finding has them when the photo is saved.
+     * The stamp's text (4.13): `<reg display> · <inspection date DD/MM/YYYY> · <area list name> › <area name>`, then
+     * ` · <damage name>` once the finding has a damage type (S4.8b: a photo taken before the damage is picked has none, and is
+     * stamped again with it when the finding is saved with one). [regDisplay] is `Reg.display`; the names are as the finding has
+     * them when the photo is stamped.
      */
-    fun stampText(regDisplay: String, inspectionDate: LocalDate, areaListName: String, areaName: String): String =
-        stampText(regDisplay, inspectionDate, areaListName, areaName, 0, false)
+    fun stampText(regDisplay: String, inspectionDate: LocalDate, areaListName: String, areaName: String, damageName: String? = null): String =
+        stampText(regDisplay, inspectionDate, areaListName, tail(areaName, damageName), 0, false)
+
+    /** The part of the stamp that may be cut: the area name, and the damage name after it when there is one. */
+    private fun tail(areaName: String, damageName: String?): String = if (damageName == null) areaName else "$areaName$SEP$damageName"
 
     private fun stampText(
         regDisplay: String,
         inspectionDate: LocalDate,
         areaListName: String,
-        areaName: String,
+        tail: String,
         keepCodePoints: Int,
         cut: Boolean,
     ): String {
-        val shownArea = if (cut) areaName.codePointPrefix(keepCodePoints) + ELLIPSIS else areaName
-        return "$regDisplay$SEP${Dates.format(inspectionDate)}$SEP$areaListName$ARROW$shownArea"
+        val shownTail = if (cut) tail.codePointPrefix(keepCodePoints) + ELLIPSIS else tail
+        return "$regDisplay$SEP${Dates.format(inspectionDate)}$SEP$areaListName$ARROW$shownTail"
+    }
+
+    /**
+     * S4.8b: [text] if it is no wider than [room] by [measure]; otherwise its start cut to the most code points that fit with `…`
+     * after them; `""` if not even `…` fits.
+     */
+    fun cutToFit(text: String, room: Float, measure: (String) -> Float): String {
+        if (measure(text) <= room) return text
+        var keep = text.codePointCount(0, text.length) - 1
+        while (keep >= 0) {
+            val cut = text.codePointPrefix(keep) + ELLIPSIS
+            if (measure(cut) <= room) return cut
+            keep--
+        }
+        return ""
     }
 
     /** What to draw: the [text] and the font size in pixels. */
@@ -138,9 +158,9 @@ object Photos {
     /**
      * The fitting rule of 4.13. The font starts at `round(0.6 x B)` and shrinks one pixel at a time to
      * `round(0.4 x B)` until the text is no wider than [availableWidth] (the image width less twice the
-     * padding). If it still does not fit, the area name is cut from its end and `…` added until it fits
-     * (at the smallest font); at worst the area name is just `…`. The reg, date and area list name are
-     * never cut. [measure] gives the width in pixels of a text at a font size.
+     * padding). If it still does not fit, the area name (with the damage name after it, when given, so the damage name is cut
+     * first) is cut from its end and `…` added until it fits (at the smallest font); at worst it is just `…`. The reg, date and
+     * area list name are never cut. [measure] gives the width in pixels of a text at a font size.
      */
     fun fitStamp(
         regDisplay: String,
@@ -150,8 +170,21 @@ object Photos {
         band: Int,
         availableWidth: Float,
         measure: (text: String, fontSize: Int) -> Float,
+    ): StampFit = fitStamp(regDisplay, inspectionDate, areaListName, areaName, band, availableWidth, null, measure)
+
+    /** [fitStamp] with the damage name after the area name (S4.8b); a null [damageName] is the stamp without one. */
+    fun fitStamp(
+        regDisplay: String,
+        inspectionDate: LocalDate,
+        areaListName: String,
+        areaName: String,
+        band: Int,
+        availableWidth: Float,
+        damageName: String?,
+        measure: (text: String, fontSize: Int) -> Float,
     ): StampFit {
-        val full = stampText(regDisplay, inspectionDate, areaListName, areaName)
+        val cuttable = tail(areaName, damageName)
+        val full = stampText(regDisplay, inspectionDate, areaListName, cuttable, 0, false)
         val start = Math.round(0.6 * band).toInt()
         val smallest = Math.round(0.4 * band).toInt()
         var size = start
@@ -159,14 +192,14 @@ object Photos {
             if (measure(full, size) <= availableWidth) return StampFit(full, size)
             size--
         }
-        var keep = areaName.codePointCount(0, areaName.length) - 1
+        var keep = cuttable.codePointCount(0, cuttable.length) - 1
         while (keep >= 0) {
-            val text = stampText(regDisplay, inspectionDate, areaListName, areaName, keep, true)
+            val text = stampText(regDisplay, inspectionDate, areaListName, cuttable, keep, true)
             if (measure(text, smallest) <= availableWidth) return StampFit(text, smallest)
             keep--
         }
         // Even `…` alone does not fit: the reg and date are never cut, so draw it anyway.
-        return StampFit(stampText(regDisplay, inspectionDate, areaListName, areaName, 0, true), smallest)
+        return StampFit(stampText(regDisplay, inspectionDate, areaListName, cuttable, 0, true), smallest)
     }
 
     /** The subfolder for a reg (4.12, C15): the reg key itself (A-Z and 0-9 only, so safe as a folder name). */
@@ -258,7 +291,7 @@ object Photos {
         return substring(0, offsetByCodePoints(0, count))
     }
 
-    private const val SEP = " · "
+    const val SEP = " · "
     private const val ARROW = " › "
     private const val ELLIPSIS = "…"
 }

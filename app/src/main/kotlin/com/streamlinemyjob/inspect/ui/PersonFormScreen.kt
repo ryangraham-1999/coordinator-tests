@@ -168,8 +168,9 @@ fun PersonFormScreen(
 ) {
     val vm: PersonFormViewModel = viewModel { PersonFormViewModel(container, personId, prefillName, prefillPhone) }
     LaunchedEffect(Unit) { vm.load() }
-    ScreenFrame(title = if (personId == null) "Add person" else "Edit person", guard = vm.guard, bottomAction = BottomAction("person-save", "Save") { vm.save(false, saved) }) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val formScroll = rememberScrollState()
+    ScreenFrame(title = if (personId == null) "Add person" else "Edit person", guard = vm.guard, scroll = formScroll, bottomAction = BottomAction("person-save", "Save") { vm.save(false, saved) }) {
+        Column(Modifier.verticalScroll(formScroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ErrorText(vm.error)
             Field("person-name", "Name", vm.name, { vm.name = it }, vm.problems[PersonField.NAME], KeyboardType.Text, KeyboardCapitalization.Words)
             Field("person-title", "Job title", vm.title, { vm.title = it }, vm.problems[PersonField.TITLE], KeyboardType.Text, KeyboardCapitalization.Sentences)

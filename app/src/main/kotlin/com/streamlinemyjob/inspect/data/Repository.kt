@@ -19,6 +19,7 @@ import com.streamlinemyjob.inspect.core.ThemeMode
 import com.streamlinemyjob.inspect.core.ThemeSettings
 import com.streamlinemyjob.inspect.photo.PhotoFolder
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
@@ -220,13 +221,14 @@ class Repository(
     /**
      * 4.12 (C3, C4): the area, damage and (if a `Value`) action values must be of their role
      * (`ROLE_MISMATCH area|damage|action`) and offered (`VALUE_REMOVED <id>`); the note follows 4.7;
+     * a null [damageValueId] saves "damage not picked yet" (S4.8b: only "Take photo" saves one; Save still asks for a damage type);
      * another finding in the inspection on the same area value is `SAME_AREA_UNCONFIRMED <its id>`
      * unless [confirmedSameArea]. `NoAction` and `NotChosen` are stored as 4.29 says and never refused.
      * [dot] (4.24): null saves no dot; otherwise it must pass [DOT_BAD] and [DOT_AREA_MISMATCH] after the
      * rules above.
      */
     fun addFinding(
-        inspectionId: String, areaValueId: String, damageValueId: String, action: ActionChoice,
+        inspectionId: String, areaValueId: String, damageValueId: String?, action: ActionChoice,
         rawNote: String?, confirmedSameArea: Boolean, dot: Dot? = null,
     ): Result<String> = write {
         if (inspections.get(inspectionId) == null) return@write Refused(RepoCodes.NOT_FOUND, inspectionId)
@@ -252,7 +254,7 @@ class Repository(
      * since); if either changed, [addFinding]'s dot rules apply.
      */
     fun editFinding(
-        id: String, areaValueId: String, damageValueId: String, action: ActionChoice,
+        id: String, areaValueId: String, damageValueId: String?, action: ActionChoice,
         rawNote: String?, confirmedSameArea: Boolean, dot: Dot? = null,
     ): Result<String> = write {
         val old = findings.get(id) ?: return@write Refused(RepoCodes.NOT_FOUND, id)
@@ -270,12 +272,12 @@ class Repository(
     }
 
     private inline fun checkFinding(
-        old: Finding?, inspectionId: String, areaValueId: String, damageValueId: String, action: ActionChoice,
+        old: Finding?, inspectionId: String, areaValueId: String, damageValueId: String?, action: ActionChoice,
         rawNote: String?, confirmedSameArea: Boolean, dot: Dot?, save: (String?) -> Result<String>,
     ): Result<String> {
         val slots = listOfNotNull(
             Triple(Role.AREA, areaValueId, old?.areaValueId),
-            Triple(Role.DAMAGE, damageValueId, old?.damageValueId),
+            damageValueId?.let { Triple(Role.DAMAGE, it, old?.damageValueId) },
             action.valueId()?.let { Triple(Role.ACTION, it, old?.actionValueId) },
         )
         val resolved = slots.map { (role, valueId, current) ->
@@ -407,7 +409,10 @@ class Repository(
      * a row without a file. `rel_path` is made by 4.12's rule from the vehicle's reg key, the inspection's date, the area's name and
      * the clock's time, and is made unique against the folder and the `photo` table.
      */
-    fun addPhoto(findingId: String, jpeg: ByteArray, width: Int, height: Int, quality: Int, reduced: Boolean): Result<String> {
+    fun addPhoto(
+        findingId: String, jpeg: ByteArray, width: Int, height: Int, quality: Int, reduced: Boolean,
+        stampEndPx: Int? = null, stampFontPx: Int? = null,
+    ): Result<String> {
         val planned = db.runInTransaction<Any> {
             val finding = findings.get(findingId) ?: return@runInTransaction Refused(RepoCodes.NOT_FOUND, findingId)
             if (photos.countForFinding(findingId) >= Photos.MAX_PER_FINDING) {
@@ -443,8 +448,12 @@ class Repository(
                 if (findings.get(findingId) == null) {
                     throw IllegalStateException("finding gone")
                 }
+                val finding = findings.get(findingId)!!
                 photos.insert(
-                    Photo(id, findingId, photos.countForFinding(findingId), relPath, width, height, jpeg.size, quality, reduced, clock.millis()),
+                    Photo(
+                        id, findingId, photos.countForFinding(findingId), relPath, width, height, jpeg.size, quality, reduced, clock.millis(),
+                        stampDamageId = finding.damageValueId, stampEndPx = stampEndPx, stampFontPx = stampFontPx,
+                    ),
                 )
                 Ok(id)
             }
@@ -553,7 +562,79 @@ class Repository(
         val vehicle = vehicles.get(inspection.vehicleId) ?: return@runInTransaction null
         val area = tags.getValue(finding.areaValueId) ?: return@runInTransaction null
         val list = tags.getList(area.listId) ?: return@runInTransaction null
-        com.streamlinemyjob.inspect.photo.PhotoEncoder.StampInfo(vehicle.regDisplay, Dates.fromStored(inspection.date), list.name, area.name)
+        val damage = finding.damageValueId?.let { tags.getValue(it) }
+        com.streamlinemyjob.inspect.photo.PhotoEncoder.StampInfo(
+            vehicle.regDisplay, Dates.fromStored(inspection.date), list.name, area.name, damage?.name, damage?.id,
+        )
+    }
+
+    /**
+     * S4.8b: the finding's photos whose stamp has no damage type yet and can have it added on the end (their stamp's end and font
+     * were kept, so taken from version 6 on), in position order; empty while the finding has no damage type, or if it does not exist.
+     */
+    fun photosToAddDamage(findingId: String): List<Photo> = db.runInTransaction<List<Photo>> {
+        if (findings.get(findingId)?.damageValueId == null) return@runInTransaction emptyList()
+        photos.forFinding(findingId).filter { it.stampDamageId == null && it.stampEndPx != null && it.stampFontPx != null }.sortedBy { it.position }
+    }
+
+    /**
+     * S4.8b: replaces photo [photoId]'s file with [jpeg], the same picture with damage [stampDamageId] added to the end of its stamp
+     * ([stampEndPx] is the stamp's new end). The new file is written under a new name first (the folder never overwrites a file), the
+     * photo's row then points at it, and only then is the old file deleted, so a failure at any point leaves the photo whole (the old
+     * file, or the new one). Refuses as `addPhoto` does; `NOT_FOUND` if the photo is gone or was changed meanwhile.
+     */
+    fun replaceStampedPhoto(
+        photoId: String, jpeg: ByteArray, width: Int, height: Int, quality: Int, reduced: Boolean, stampDamageId: String, stampEndPx: Int?,
+    ): Result<String> {
+        val planned = db.runInTransaction<Any> {
+            val photo = photos.get(photoId) ?: return@runInTransaction Refused(RepoCodes.NOT_FOUND, photoId)
+            val finding = findings.get(photo.findingId) ?: return@runInTransaction Refused(RepoCodes.NOT_FOUND, photo.findingId)
+            val f = folder
+            if (f == null || !f.isReady()) return@runInTransaction Refused(RepoCodes.PHOTO_FOLDER_NOT_SET)
+            val bad = photoBad(jpeg, width, height, quality)
+            if (bad != null) return@runInTransaction Refused(RepoCodes.PHOTO_BAD, bad)
+            val inspection = inspections.get(finding.inspectionId)!!
+            val vehicle = vehicles.get(inspection.vehicleId)!!
+            val area = tags.getValue(finding.areaValueId)!!
+            val name = Photos.fileName(
+                vehicle.regKey, Dates.fromStored(inspection.date), area.name, LocalTime.ofInstant(Instant.ofEpochMilli(photo.takenAt), clock.zone),
+            ) { candidate ->
+                val path = Photos.relPath(vehicle.regKey, candidate)
+                photos.countWithPath(path) > 0 || f.exists(path)
+            }
+            photo to Photos.relPath(vehicle.regKey, name)
+        }
+        if (planned is Refused) return planned
+        @Suppress("UNCHECKED_CAST")
+        val (old, relPath) = planned as Pair<Photo, String>
+        val f = folder!!
+        try {
+            f.write(relPath, jpeg)
+        } catch (e: Exception) {
+            removePart(f, relPath)
+            return Refused(RepoCodes.PHOTO_WRITE, e.javaClass.simpleName)
+        }
+        val updated = try {
+            db.runInTransaction<Boolean> {
+                val now = photos.get(photoId)
+                if (now == null || now.relPath != old.relPath || now.stampDamageId != null) return@runInTransaction false
+                photos.update(
+                    now.copy(
+                        relPath = relPath, width = width, height = height, bytes = jpeg.size, quality = quality, reduced = reduced,
+                        stampDamageId = stampDamageId, stampEndPx = stampEndPx,
+                    ),
+                )
+                true
+            }
+        } catch (e: Exception) {
+            false
+        }
+        if (!updated) {
+            try { f.delete(relPath) } catch (e: Exception) { }
+            return Refused(RepoCodes.NOT_FOUND, photoId)
+        }
+        try { f.delete(old.relPath) } catch (e: Exception) { }
+        return Ok(photoId)
     }
 
     /** The picked photo folder's tree URI string, or null if none is set (4.5, 4.12). */
@@ -724,12 +805,12 @@ class Repository(
     private fun view(f: Finding): FindingView {
         val area = tags.getValue(f.areaValueId)!!
         val areaList = tags.getList(area.listId)!!
-        val damage = tags.getValue(f.damageValueId)!!
+        val damage = f.damageValueId?.let { tags.getValue(it)!! }
         val action = f.actionValueId?.let { tags.getValue(it)!! }
         return FindingView(
             areaListName = areaList.name, areaListRemoved = areaList.removed,
             areaName = area.name, areaRemoved = area.removed,
-            damageName = damage.name, damageRemoved = damage.removed,
+            damageName = damage?.name, damageRemoved = damage?.removed ?: false,
             actionName = action?.name, actionRemoved = action?.removed ?: false, noAction = f.noAction,
             note = f.note,
         )

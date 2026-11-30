@@ -141,6 +141,35 @@ class PhotoEncoderTest {
         assertTrue("just above the strip $justAbove vs $above", Math.abs(justAbove - above) < 10)
     }
 
+    /**
+     * S4.8b: the damage type is the stamp's last part. A stamp made without it and then given it by [PhotoEncoder.appendDamage] ends
+     * where a stamp made with it from the start ends (within a few pixels), and the part already drawn is not drawn again.
+     */
+    @Test
+    fun addingTheDamageLaterEndsWhereAStampWithItEnds() {
+        val src = bitmap(ImageGenerator.smooth(2048, 1536, ScreenTestSupport.random("PhotoEncoderTest.append").asKotlinRandom()))
+        val without = PhotoEncoder.encode(src, 0, stamp) as PhotoEncoder.Encoded
+        val with = PhotoEncoder.encode(src, 0, stamp.copy(damageName = "Scratch")) as PhotoEncoder.Encoded
+        val stored = decode(without.bytes)
+        val added = PhotoEncoder.appendDamage(stored, "Scratch", without.stampEndPx!!, without.stampFontPx!!) as PhotoEncoder.Encoded
+        assertEquals(without.stampFontPx, with.stampFontPx)
+        assertTrue("ends ${added.stampEndPx} vs ${with.stampEndPx}", Math.abs(added.stampEndPx!! - with.stampEndPx!!) <= 3)
+        assertTrue("the damage made the stamp longer", with.stampEndPx!! > without.stampEndPx!!)
+        val a = decode(added.bytes)
+        val band = Photos.stampBandHeight(minOf(a.width, a.height))
+        val end = without.stampEndPx!!
+        var diff = 0L
+        var n = 0
+        for (y in a.height - band until a.height) for (x in 0 until end - 2) {
+            diff += Math.abs(brightness(a.getPixel(x, y)) - brightness(stored.getPixel(x, y))); n++
+        }
+        assertTrue("the old part is unchanged (differs by ${diff.toDouble() / n})", diff.toDouble() / n < 4)
+        val white = rows(a, a.height - band, a.height).withIndex().count { (i, c) ->
+            i % a.width > end + 2 && (c and 0xFF) >= 240 && ((c shr 8) and 0xFF) >= 240 && ((c shr 16) and 0xFF) >= 240
+        }
+        assertTrue("the damage is drawn right of the old end ($white white pixels)", white > 0)
+    }
+
     @Test
     fun sizeAndTimeOfEachKindAt2048x1536AreLogged() {
         val random = ScreenTestSupport.random("PhotoEncoderTest.measure").asKotlinRandom()

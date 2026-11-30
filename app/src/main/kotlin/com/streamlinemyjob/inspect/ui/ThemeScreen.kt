@@ -233,7 +233,7 @@ private fun CompanySection(vm: ThemeViewModel, settings: ThemeSettings) {
 @Composable
 private fun ModeSection(vm: ThemeViewModel, settings: ThemeSettings) {
     SectionTitle("Light or dark")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
         for ((mode, label) in listOf(ThemeMode.SYSTEM to "Follow phone", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark")) {
             FilterChip(
                 selected = settings.mode == mode,
@@ -251,14 +251,14 @@ private fun AccentSection(vm: ThemeViewModel, settings: ThemeSettings, which: Ac
     val hexText = if (which == Accent.PRIMARY) vm.primaryHex else vm.secondaryHex
     val error = if (which == Accent.PRIMARY) vm.primaryError else vm.secondaryError
     SectionTitle(title)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
         for ((name, colour) in ThemeColours.Swatches) {
             ColourDot(colour, colour == current, name, "$prefix-swatch:${ThemeColours.formatHex(colour)}") { vm.setAccent(which, ThemeColours.formatHex(colour)) }
         }
     }
     if (settings.custom.isNotEmpty()) {
         Text("Your colours", style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) {
             for (colour in settings.custom) {
                 ColourDot(colour, colour == current, ThemeColours.formatHex(colour), "$prefix-custom:${ThemeColours.formatHex(colour)}") { vm.setAccent(which, ThemeColours.formatHex(colour)) }
             }

@@ -11,7 +11,8 @@ data class FindingView(
     val areaListRemoved: Boolean,
     val areaName: String,
     val areaRemoved: Boolean,
-    val damageName: String,
+    /** Null while the damage type is not picked yet (S4.8b). */
+    val damageName: String?,
     val damageRemoved: Boolean,
     val actionName: String?,
     val actionRemoved: Boolean,
@@ -25,6 +26,8 @@ object FindingText {
     const val REMOVED = " (removed)"
     const val NO_ACTION = "No action"
     const val NOT_CHOSEN = "Action not chosen yet"
+    /** S4.8b: a finding saved by "Take photo" before its damage type was picked. */
+    const val DAMAGE_NOT_PICKED = "Damage not picked yet"
 
     /**
      * ```
@@ -45,9 +48,12 @@ object FindingText {
         return if (finding.note == null) head else head + "\n" + finding.note
     }
 
-    /** `<damage> → <action>`, `<damage> → No action` or `<damage> → Action not chosen yet`, with each name marked if removed. */
+    /**
+     * `<damage> → <action>`, `<damage> → No action` or `<damage> → Action not chosen yet`, with each name marked if removed; the damage
+     * is `Damage not picked yet` while there is none (S4.8b).
+     */
     fun damageAndAction(finding: FindingView): String =
-        marked(finding.damageName, finding.damageRemoved) + " → " +
+        (finding.damageName?.let { marked(it, finding.damageRemoved) } ?: DAMAGE_NOT_PICKED) + " → " +
             (finding.actionName?.let { marked(it, finding.actionRemoved) } ?: if (finding.noAction) NO_ACTION else NOT_CHOSEN)
 
     /**

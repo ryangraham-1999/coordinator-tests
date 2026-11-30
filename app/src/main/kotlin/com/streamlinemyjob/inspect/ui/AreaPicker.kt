@@ -64,7 +64,8 @@ fun AreaPicker(
         }
         FlowRow(
             modifier = Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
+            verticalArrangement = Arrangement.spacedBy(CHIP_GAP),
         ) {
             for (value in values.filter { it.listId == current.listId }) {
                 FilterChip(

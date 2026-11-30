@@ -49,7 +49,7 @@ object GalleryImport {
                 when (val encoded = PhotoEncoder.encode(bitmap, 0, stamp)) {
                     is PhotoEncoder.TooBig -> others += Messages.forCode(encoded.code)
                     is PhotoEncoder.Encoded -> when (
-                        val result = repository.addPhoto(findingId, encoded.bytes, encoded.width, encoded.height, encoded.quality, encoded.reduced)
+                        val result = repository.addPhoto(findingId, encoded.bytes, encoded.width, encoded.height, encoded.quality, encoded.reduced, encoded.stampEndPx, encoded.stampFontPx)
                     ) {
                         is Ok -> saved++
                         is Refused -> if (result.code == RepoCodes.PHOTO_LIMIT) {

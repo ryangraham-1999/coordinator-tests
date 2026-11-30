@@ -4,6 +4,9 @@ package com.streamlinemyjob.inspect.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -55,7 +58,8 @@ class BottomAction(val tag: String, val text: String, val enabled: Boolean = tru
  * screen's own [actions], the "More" icon (`top-more`, only when there are [menu] items) and the home icon (`nav-home`), then [content] in a column.
  * [titleContent], when given, is shown in place of the [title] text (the number plate, T6); [title] is still the screen's name.
  * [onBack] and [onHome] go through [guard] first: with unsaved changes they ask "Discard your changes?" (`discard-dialog`). The phone's Back
- * does the same as the back arrow.
+ * does the same as the back arrow. [scroll], when given, is the scroll state of the screen's scrolling form: while it can scroll further down, the
+ * "more below" cue ([ScrollCue], `scroll-more`) floats above the bottom action.
  */
 @Composable
 fun ScreenFrame(
@@ -68,6 +72,7 @@ fun ScreenFrame(
     menu: List<MenuItem> = emptyList(),
     bottomAction: BottomAction? = null,
     guard: DiscardGuard? = null,
+    scroll: ScrollState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val bar = MaterialTheme.appColours
@@ -120,7 +125,10 @@ fun ScreenFrame(
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), content = content)
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), content = content)
+            if (scroll != null) ScrollCue(scroll, Modifier.align(Alignment.BottomEnd))
+        }
     }
     asking?.let { go ->
         AlertDialog(

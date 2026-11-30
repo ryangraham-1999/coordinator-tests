@@ -46,3 +46,6 @@ fun Checkbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
 @Composable
 fun RadioButton(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
     MaterialRadioButton(selected = selected, onClick = onClick, modifier = modifier.size(MIN_TOUCH_DP.dp), enabled = enabled)
+
+/** The gap between chips, across and down (S4.8b): chips that wrap onto a new line never touch the line above. */
+val CHIP_GAP = 8.dp

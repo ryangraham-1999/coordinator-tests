@@ -282,37 +282,84 @@ class PhotoAttachTest {
         }
     }
 
+    /**
+     * S4.8b: "Take photo" on a new finding waits for the area only. The finding is saved first with no damage type ("Damage not picked
+     * yet") and the photo is stamped without one; once the damage type is picked and saved, ` · <damage>` is added to the end of the
+     * stamp: the strip left of where the old text ended is unchanged and new white text appears right of it.
+     */
     @Test
-    fun takePhotoOnANewFindingWaitsForAreaAndDamageThenSavesFirst() = both("new") { random ->
+    fun takePhotoOnANewFindingNeedsOnlyTheAreaAndSaveAddsTheDamageToTheLabel() = both("new") { random ->
         val repository = container.repository()
         val vehicle = (repository.addVehicle(RegGenerator(random).next().typed) as Ok).value
         val inspection = (repository.addInspection(vehicle, "27/11/2026", "${random.nextInt(200_000)}") as Ok).value
         val area = repository.offeredValues(Role.AREA).pick(random)
         val damage = repository.offeredValues(Role.DAMAGE).pick(random)
-        useCamera(shots(random, 2))
+        // Smooth pictures only, with no turn, so the strip can be compared before and after.
+        useCamera(List(2) { ImageGenerator.smooth(2048, 1536, random.asKotlinRandom()) }, listOf(0))
         launch().use {
             compose.click("vehicle-row:$vehicle")
             compose.click("inspection-row:$inspection")
             compose.click("finding-add")
             compose.waitForTag("photo-take")
             compose.onNodeWithTag("photo-take").assertIsNotEnabled()
+            compose.waitForTag("photo-needs")
             compose.activate("area-list-tab:${area.listId}")
             compose.activate("value:${area.valueId}")
-            compose.onNodeWithTag("photo-take").assertIsNotEnabled() // the damage is still not picked
-            compose.activate("value:${damage.valueId}")
-            compose.onNodeWithTag("photo-take").assertIsEnabled()
+            compose.onNodeWithTag("photo-take").assertIsEnabled() // the damage type is not needed for photos
+            assertEquals(0, count("photo-needs"))
             assertEquals(0, repository.findingsForInspection(inspection).size)
             compose.activate("photo-take")
             compose.waitForTag("camera-shutter")
-            // Saved before the camera opened.
+            // Saved before the camera opened, with no damage type yet.
             val finding = repository.findingsForInspection(inspection).single()
             assertEquals(area.valueId, finding.areaValueId)
+            assertEquals(null, finding.damageValueId)
             shoot(1, 0)
-            assertEquals(1, repository.photoCount(finding.id))
+            val before = repository.photosForFinding(finding.id).single()
+            assertEquals(null, before.stampDamageId)
+            val end = before.stampEndPx ?: error("the stamp's end is kept")
+            val oldBytes = container.photoFolder.open(before.relPath).use { it.readBytes() }
             compose.click("camera-done")
-            // The editor is now that finding's edit screen (Delete is there, the strip has the photo).
+            // The editor is now that finding's edit screen.
             compose.waitForTag("top-more")
-            compose.waitForTag("photo:${repository.photosForFinding(finding.id).single().id}")
+            compose.waitForTag("photo:${before.id}")
+            // Save without a damage type is still refused.
+            compose.click("save")
+            compose.waitLabelled("the damage type is asked for") { compose.onAllNodes(hasText("Pick a damage type.")).fetchSemanticsNodes().isNotEmpty() }
+            compose.activate("value:${damage.valueId}")
+            compose.click("save")
+            compose.waitForTag("finding-add")
+            val after = repository.photosForFinding(finding.id).single()
+            assertEquals(damage.valueId, after.stampDamageId)
+            assertEquals(before.id, after.id)
+            assertTrue("the old file is gone", !container.photoFolder.exists(before.relPath) || before.relPath == after.relPath)
+            assertTrue("the new end is further right", (after.stampEndPx ?: 0) > end)
+            val old = BitmapFactory.decodeByteArray(oldBytes, 0, oldBytes.size)
+            val bytes = container.photoFolder.open(after.relPath).use { it.readBytes() }
+            assertEquals(after.bytes, bytes.size)
+            val img = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            assertEquals(old.width to old.height, img.width to img.height)
+            val band = com.streamlinemyjob.inspect.core.Photos.stampBandHeight(minOf(img.width, img.height))
+            fun white(c: Int) = (c and 0xFF) >= 240 && ((c shr 8) and 0xFF) >= 240 && ((c shr 16) and 0xFF) >= 240
+            var oldWhiteRight = 0
+            var newWhiteRight = 0
+            var diffLeft = 0L
+            var nLeft = 0
+            for (y in img.height - band until img.height) for (x in 0 until img.width) {
+                val n = img.getPixel(x, y)
+                val o = old.getPixel(x, y)
+                if (x > end + 2) {
+                    if (white(o)) oldWhiteRight++
+                    if (white(n)) newWhiteRight++
+                } else if (x < end - 2) {
+                    diffLeft += Math.abs(brightness(n) - brightness(o))
+                    nLeft++
+                }
+            }
+            assertEquals("no text right of the old end before", 0, oldWhiteRight)
+            assertTrue("the damage is written right of the old end ($newWhiteRight white pixels)", newWhiteRight > 0)
+            val mad = diffLeft.toDouble() / nLeft
+            assertTrue("the old part of the label is unchanged (differs by $mad)", mad < 6)
         }
     }
 

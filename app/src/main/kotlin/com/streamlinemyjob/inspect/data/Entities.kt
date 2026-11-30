@@ -86,7 +86,8 @@ data class Finding(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "inspection_id") val inspectionId: String,
     @ColumnInfo(name = "area_value_id") val areaValueId: String,
-    @ColumnInfo(name = "damage_value_id") val damageValueId: String,
+    /** NULL while the damage type is not picked yet (S4.8b, version 6): a finding saved by "Take photo" before its damage type. */
+    @ColumnInfo(name = "damage_value_id") val damageValueId: String?,
     @ColumnInfo(name = "action_value_id") val actionValueId: String?,
     /** 1 = "No action" chosen on purpose; NULL action and 0 = not chosen yet (4.29). Never 1 with an action. */
     @ColumnInfo(name = "no_action", defaultValue = "0") val noAction: Boolean,
@@ -147,6 +148,16 @@ data class Photo(
     val reduced: Boolean,
     /** Epoch ms UTC, from the Repository's clock. */
     @ColumnInfo(name = "taken_at") val takenAt: Long,
+    /**
+     * The damage value its stamp shows (S4.8b, version 6), or NULL for a stamp with no damage (taken before the damage type was
+     * picked, or before version 6). When the finding is saved with a damage type, ` · <damage>` is added to the end of a stamp that
+     * has none (the damage is the stamp's last part, so nothing already drawn changes).
+     */
+    @ColumnInfo(name = "stamp_damage_id") val stampDamageId: String? = null,
+    /** Where the stamp's text ends, in pixels from the photo's left edge (S4.8b, version 6); NULL for photos stamped before version 6. */
+    @ColumnInfo(name = "stamp_end_px") val stampEndPx: Int? = null,
+    /** The stamp's font size in pixels (S4.8b, version 6); NULL for photos stamped before version 6. */
+    @ColumnInfo(name = "stamp_font_px") val stampFontPx: Int? = null,
 )
 
 /** A small key/value setting (4.4, version 4). Stage 2 has one key, [PHOTO_FOLDER]. */

@@ -131,6 +131,7 @@ class CameraViewModel(private val container: AppContainer, private val findingId
                                 is PhotoEncoder.Encoded -> {
                                     val result = container.repository().addPhoto(
                                         findingId, encoded.bytes, encoded.width, encoded.height, encoded.quality, encoded.reduced,
+                                        encoded.stampEndPx, encoded.stampFontPx,
                                     )
                                     result as? Refused
                                 }
