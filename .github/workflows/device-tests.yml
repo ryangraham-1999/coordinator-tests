@@ -58,9 +58,9 @@ jobs:
           SEED=${{ matrix.seed }}
           echo "device-seed=$SEED"
           mkdir -p /tmp/keep
-          for it in 1 2 3 4; do
+          for it in 1 2 3 4 5; do
             echo "=== iteration $it"
-            ./gradlew :app:api34DebugAndroidTest --console=plain \
+            ./gradlew :app:api34DebugAndroidTest --rerun --console=plain \
               -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
               -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=0 \
