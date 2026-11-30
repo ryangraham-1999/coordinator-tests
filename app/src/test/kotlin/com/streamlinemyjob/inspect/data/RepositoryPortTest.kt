@@ -179,6 +179,8 @@ class RepositoryPortTest {
         assertEquals(RepoCodes.MILEAGE_LOWER_UNCONFIRMED, ExpectedCodes.MILEAGE_LOWER_UNCONFIRMED)
         assertEquals(RepoCodes.SAME_AREA_UNCONFIRMED, ExpectedCodes.SAME_AREA_UNCONFIRMED)
         assertEquals(RepoCodes.PHOTO_LIMIT, ExpectedCodes.PHOTO_LIMIT)
+        assertEquals(RepoCodes.SAME_NAME_UNCONFIRMED, ExpectedCodes.SAME_NAME_UNCONFIRMED)
+        assertEquals(RepoCodes.CONTRACTOR_LINKED, ExpectedCodes.CONTRACTOR_LINKED)
     }
 
     /** The adapter's clock gives exactly the time last set, on every row, and does not tick. */
