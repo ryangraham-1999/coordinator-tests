@@ -15,6 +15,7 @@ import com.streamlinemyjob.inspect.data.PersonFields
 import com.streamlinemyjob.inspect.data.RepositoryAdapter
 import com.streamlinemyjob.inspect.testdata.Mutation
 import com.streamlinemyjob.inspect.testdata.PeopleGenerator
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openMore
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollListTo
@@ -321,7 +322,7 @@ class PhoneBookTest {
 
             // 0 jobs: the title and the warning only; Cancel changes nothing; deleting works and nothing is promoted.
             openPerson(zeroId)
-            compose.click("person-delete")
+            compose.openMore("person-delete"); compose.click("person-delete")
             compose.waitForTag("delete-title")
             assertEquals("Delete ${zero.name}?", textOf("delete-title"))
             assertFalse(has("delete-jobs"))
@@ -329,7 +330,7 @@ class PhoneBookTest {
             compose.click("cancel")
             compose.waitForNoTag("delete-title")
             assertNotNull(repo().person(zeroId))
-            compose.click("person-delete")
+            compose.openMore("person-delete"); compose.click("person-delete")
             compose.waitForTag("confirm")
             compose.click("confirm")
             compose.waitForTag("person-new")
@@ -339,7 +340,7 @@ class PhoneBookTest {
 
             // 1 job, nobody else on it: "1 job: Delta", no promotion.
             openPerson(oneId)
-            compose.click("person-delete")
+            compose.openMore("person-delete"); compose.click("person-delete")
             compose.waitForTag("delete-jobs")
             assertEquals("They will be taken off 1 job: ${names[3]}.", textOf("delete-jobs"))
             assertFalse(has("delete-promotion:0"))
@@ -350,7 +351,7 @@ class PhoneBookTest {
 
             // Several jobs: 3 jobs, and `other` becomes the default for Alpha and Gamma (in list order), not Beta (no one else).
             openPerson(manyId)
-            compose.click("person-delete")
+            compose.openMore("person-delete"); compose.click("person-delete")
             compose.waitForTag("delete-jobs")
             assertEquals("They will be taken off 3 jobs: ${names.take(3).joinToString(", ")}.", textOf("delete-jobs"))
             assertEquals("${other.name} becomes the default for ${names[0]}.", textOf("delete-promotion:0"))

@@ -170,6 +170,8 @@ class TapPickTest {
             assertTrue(isSelectedNow(compose, "value:${stillOffered.valueId}"))
             assertFalse("a dot was made on a removed value", has(compose, "dot-remove"))
             back(scenario)
+            // The editor holds an unsaved pick, so Back asks first (S4.7, choice 20): the test leaves without saving, as before.
+            compose.click("confirm")
             compose.waitForTag("finding-add")
             Snapshot.assertSame(untouched, snapshot(), "tapping a removed value's region changed the data")
         }

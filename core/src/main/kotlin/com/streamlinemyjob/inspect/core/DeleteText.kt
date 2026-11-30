@@ -11,8 +11,8 @@ object DeleteText {
     /** "1 inspection", "7 inspections". */
     fun count(n: Int, one: String, many: String): String = "${Photos.withCommas(n)} ${if (n == 1) one else many}"
 
-    /** Vehicle: "Delete <REG>?" with the text "This deletes <i> inspections, <f> findings and <p> photos." (or "... <i> inspections and <f> findings."). */
-    fun vehicleTitle(reg: String): String = "Delete $reg?"
+    /** Car (T12): "Delete this car?" with the text "This deletes <i> inspections, <f> findings and <p> photos." (or "... <i> inspections and <f> findings."). */
+    const val VEHICLE_TITLE = "Delete this car?"
 
     fun vehicleBody(inspections: Int, findings: Int, photos: Int): String {
         val i = count(inspections, "inspection", "inspections")

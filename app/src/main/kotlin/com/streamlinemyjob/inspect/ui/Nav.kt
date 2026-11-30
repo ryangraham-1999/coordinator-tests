@@ -82,7 +82,9 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
         onDispose { NavHook.set(null) }
     }
     val optional = { name: String -> navArgument(name) { type = NavType.StringType; nullable = true; defaultValue = null } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalNav provides nav) {
     NavHost(navController = nav, startDestination = if (showLaunch) Routes.LAUNCH else Routes.HOME) {
+        // selftest anchor: an extra route
         composable(Routes.LAUNCH) {
             LaunchScreen(container) { nav.navigate(Routes.HOME) { popUpTo(Routes.LAUNCH) { inclusive = true } } }
         }
@@ -208,8 +210,9 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                         nav.popBackStack()
                     }
                 },
+                // Opens that car in place of the form (4.8), so Back goes where the owner came from, not always to the car list.
                 openExisting = { id ->
-                    nav.navigate(Routes.vehicle(id)) { popUpTo(Routes.VEHICLES) }
+                    nav.navigate(Routes.vehicle(id)) { popUpTo(Routes.VEHICLE_FORM) { inclusive = true } }
                 },
             )
         }
@@ -219,7 +222,8 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 container,
                 vehicleId,
                 edit = { nav.navigate(Routes.vehicleForm(vehicleId)) },
-                deleted = { nav.popBackStack(Routes.VEHICLES, inclusive = false) },
+                // One step back (choice 21): the car list, or home with its search, wherever the car was opened from.
+                deleted = { nav.popBackStack() },
                 openInspection = { nav.navigate(Routes.inspection(it)) },
                 newInspection = { nav.navigate(Routes.inspectionForm(vehicleId)) },
             )
@@ -282,5 +286,6 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 startDot = if (x != null && y != null) Dot(x, y) else null,
             )
         }
+    }
     }
 }

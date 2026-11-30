@@ -16,12 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -200,6 +197,10 @@ class FindingEditorViewModel(
         if (continuation != null) saveThen(true, continuation) else save(true, saved)
     }
 
+    /** What the editor opened with (4.8): the area, damage, dot, action and note. Photos are not part of it (a photo is saved when taken). */
+    private val tracker = ChangeTracker { listOf(area, damage, dot, action, note) }
+    val guard = DiscardGuard { tracker.changed }
+
     fun load() {
         if (loaded) return
         viewModelScope.launch {
@@ -236,6 +237,7 @@ class FindingEditorViewModel(
                 note = it.note ?: ""
             }
             loaded = true
+            tracker.markOpened()
         }
     }
 
@@ -345,6 +347,8 @@ class FindingEditorViewModel(
             }
             when (result) {
                 is Ok -> {
+                    // Saved: the screen stays open for "Take photo" and "Add from gallery", and then holds what is stored (nothing to discard).
+                    tracker.markOpened()
                     sameAreaQuestion = null
                     afterSave = null
                     saved(result.value)
@@ -447,11 +451,9 @@ fun FindingEditorScreen(
     }
     ScreenFrame(
         title = if (findingId == null) "New finding" else "Edit finding",
-        actions = {
-            if (findingId != null) {
-                TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("finding-delete")) { Text("Delete") }
-            }
-        },
+        guard = vm.guard,
+        menu = if (findingId != null) listOf(MenuItem("finding-delete", "Delete", destructive = true, onClick = vm::askDelete)) else emptyList(),
+        bottomAction = if (vm.loaded) BottomAction("save", "Save") { vm.save(false, done) } else null,
     ) {
         if (vm.loaded) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -511,9 +513,6 @@ fun FindingEditorScreen(
                 ) { Text("Add from gallery") }
                 if (vm.addingFromGallery) Text("Adding photos...", modifier = Modifier.testTag("gallery-saving").padding(vertical = 4.dp))
                 ErrorText(vm.error)
-                Row(Modifier.padding(vertical = 8.dp)) {
-                    Button(onClick = { vm.save(false, done) }, modifier = Modifier.testTag("save")) { Text("Save") }
-                }
             }
         }
     }

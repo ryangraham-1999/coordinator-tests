@@ -2,8 +2,6 @@ package com.streamlinemyjob.inspect.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,11 +35,22 @@ class VehicleFormViewModel(private val container: AppContainer, private val vehi
 
     private var loaded = false
 
+    /** What the form opened with (4.8): empty for a new car, the car's reg for an edit. */
+    private val tracker = ChangeTracker { reg }
+    val guard = DiscardGuard { tracker.changed }
+
+    // A new car opens empty, at once: not after `load`, which runs a moment later and must not count what the owner has already typed.
+    init {
+        if (vehicleId == null) tracker.markOpened()
+    }
+
     fun load() {
-        if (loaded || vehicleId == null) return
+        if (loaded) return
         loaded = true
+        if (vehicleId == null) return
         viewModelScope.launch {
             io { container.repository().vehicle(vehicleId) }?.let { reg = it.regDisplay }
+            tracker.markOpened()
         }
     }
 
@@ -71,19 +80,18 @@ class VehicleFormViewModel(private val container: AppContainer, private val vehi
 fun VehicleFormScreen(container: AppContainer, vehicleId: String?, saved: (String) -> Unit, openExisting: (String) -> Unit) {
     val vm: VehicleFormViewModel = viewModel { VehicleFormViewModel(container, vehicleId) }
     LaunchedEffect(Unit) { vm.load() }
-    ScreenFrame(title = if (vehicleId == null) "New vehicle" else "Edit reg") {
+    ScreenFrame(title = if (vehicleId == null) "New car" else "Edit reg", guard = vm.guard, bottomAction = BottomAction("save", "Save") { vm.save(saved) }) {
         OutlinedTextField(
             value = vm.reg,
             onValueChange = { vm.reg = it },
             label = { Text("Reg") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            keyboardOptions = RegKeyboard,
             modifier = Modifier.fillMaxWidth().testTag("reg-input"),
         )
         ErrorText(vm.error)
         vm.existing?.let { (id, display) ->
             OutlinedButton(onClick = { openExisting(id) }, modifier = Modifier.testTag("open-existing")) { Text("Open $display") }
         }
-        Button(onClick = { vm.save(saved) }, modifier = Modifier.padding(vertical = 8.dp).testTag("save")) { Text("Save") }
     }
 }

@@ -38,8 +38,8 @@ import java.io.File
 
 /**
  * `LookWalkTest` (designs/stage-4-home-and-theme.md 4.7, section 6): every route x light and dark x the default theme and two generated random
- * themes, with [LookCheck] on each. The top bar colour check must pass on every route. The touch and contrast checks may list failures in this
- * step (S4.8 fixes the screens); they are written to `build/look-failures.txt` and the step note, and must not crash the walk.
+ * themes, with [LookCheck] on each. All three checks (top bar colour, touch size, text contrast) must pass on every route (S4.8); any failure is
+ * also written to `build/look-failures.txt`.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -116,6 +116,7 @@ class LookWalkTest {
         out.writeText("screens=$screens time=${seconds}s touch=${other.count { it.contains(" TOUCH ") }} contrast=${other.count { it.contains(" CONTRAST ") }}\n" + other.joinToString("\n"))
         println("LOOKWALK screens=$screens time=${seconds}s colourFailures=${colourFailures.size} touch=${other.count { it.contains(" TOUCH ") }} contrast=${other.count { it.contains(" CONTRAST ") }}")
         assertEquals(emptyList<String>(), colourFailures)
+        assertEquals(emptyList<String>(), other)
     }
 
     // ---- the checks can fail ----

@@ -1,18 +1,18 @@
 package com.streamlinemyjob.inspect.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +39,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     var lists by mutableStateOf<List<SettingsList>>(emptyList())
         private set
     var newName by mutableStateOf("")
+        private set
+
+    /** True while the name box for a new area list is open (the "Add area list" button opens it). */
+    var adding by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
@@ -80,12 +84,24 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         newName = text
     }
 
+    fun openAdd() {
+        adding = true
+        error = null
+    }
+
+    fun cancelAdd() {
+        adding = false
+        newName = ""
+        error = null
+    }
+
     fun addAreaList() {
         val typed = newName
         viewModelScope.launch {
             when (val result = io { container.repository().addAreaList(typed) }) {
                 is Ok -> {
                     newName = ""
+                    adding = false
                     error = null
                     load()
                 }
@@ -96,72 +112,89 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
+private fun SectionHeading(id: String, text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp).testTag("settings-section:$id"),
+    )
+}
+
+@Composable
 fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("storage-report")) {
-            Column(Modifier.weight(1f)) {
-                Text("Photos", style = MaterialTheme.typography.titleMedium)
-                Text(vm.folderName ?: "No photo folder picked yet", modifier = Modifier.testTag("storage-folder"))
-                vm.figures?.let { f ->
-                    Text(Photos.storagePhotosText(f.knownFiles, f.knownBytes), modifier = Modifier.testTag("storage-photos"))
-                    if (f.missing > 0) Text(Photos.storageMissingText(f.missing), modifier = Modifier.testTag("storage-missing"))
-                    if (f.unknown > 0) Text(Photos.storageUnknownText(f.unknown), modifier = Modifier.testTag("storage-unknown"))
-                    vm.freeBytes?.let { Text(Photos.storageFreeText(it), modifier = Modifier.testTag("storage-free")) }
-                    if (f.reduced > 0) Text(Photos.storageReducedText(f.reduced), modifier = Modifier.testTag("storage-reduced"))
-                }
-            }
-            TextButton(onClick = openPhotoFolder, modifier = Modifier.testTag("storage-folder-change")) {
-                Text(if (vm.folderName == null) "Pick folder" else "Change")
-            }
-        }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            OutlinedTextField(
-                value = vm.newName,
-                onValueChange = vm::typeName,
-                label = { Text("New area list") },
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("area-list-add-input"),
-            )
-            Button(onClick = vm::addAreaList, modifier = Modifier.padding(start = 8.dp).testTag("area-list-add")) { Text("Add area list") }
-        }
-        ErrorText(vm.error)
+        // Sections (T8): Look, Lists, Car drawing, People, Photos. One scrolling list, so every row is reached with `settings-scroll`.
         LazyColumn(Modifier.fillMaxWidth().testTag("settings-scroll")) {
-            items(vm.lists, key = { it.id }) { list ->
-                Row(Modifier.fillMaxWidth().clickable { openList(list.id) }.padding(vertical = 12.dp).testTag("list-row:${list.id}")) {
-                    Column {
-                        Text(markedName(list.name, list.removed), style = MaterialTheme.typography.titleMedium)
-                        Text("${list.activeValues} values", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                HorizontalDivider()
-            }
-            item(key = "car-drawing") {
-                Row(Modifier.fillMaxWidth().clickable { openRegionLinks() }.padding(vertical = 12.dp).testTag("open-region-links")) {
-                    Column {
-                        Text("Car drawing", style = MaterialTheme.typography.titleMedium)
-                        Text("Which area each part of the car picks", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                HorizontalDivider()
-            }
-            item(key = "who-does-what") {
-                Row(Modifier.fillMaxWidth().clickable { openWhoDoesWhat() }.padding(vertical = 12.dp).testTag("open-who-does-what")) {
-                    Column {
-                        Text("Who does what", style = MaterialTheme.typography.titleMedium)
-                        Text("Which people do each job", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                HorizontalDivider()
-            }
-            // Last, so the rows above stay where stage 1-3 tests find them; S4.8's T8 moves it to the "Look" section.
+            item(key = "section-look") { SectionHeading("look", "Look") }
             item(key = "theme") {
-                Row(Modifier.fillMaxWidth().clickable { openTheme() }.padding(vertical = 12.dp).testTag("open-theme")) {
-                    Column {
-                        Text("Theme", style = MaterialTheme.typography.titleMedium)
-                        Text("Logo, company name, colours, light or dark", style = MaterialTheme.typography.bodyMedium)
+                TapRow(onClick = openTheme, modifier = Modifier.testTag("open-theme")) {
+                    Text("Theme", style = MaterialTheme.typography.titleMedium)
+                    Text("Logo, company name, colours, light or dark", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "section-lists") { SectionHeading("lists", "Lists") }
+            items(vm.lists, key = { it.id }) { list ->
+                TapRow(onClick = { openList(list.id) }, modifier = Modifier.testTag("list-row:${list.id}")) {
+                    Text(markedName(list.name, list.removed), style = MaterialTheme.typography.titleMedium)
+                    Text("${list.activeValues} values", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "area-list-add") {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    if (vm.adding) {
+                        OutlinedTextField(
+                            value = vm.newName,
+                            onValueChange = vm::typeName,
+                            label = { Text("New area list") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("area-list-add-input"),
+                        )
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = vm::cancelAdd, modifier = Modifier.heightIn(min = 48.dp).testTag("area-list-add-cancel")) { Text("Cancel") }
+                            Button(onClick = vm::addAreaList, modifier = Modifier.heightIn(min = 48.dp).padding(start = 8.dp).testTag("area-list-add-save")) { Text("Add") }
+                        }
+                    } else {
+                        Button(onClick = vm::openAdd, modifier = Modifier.heightIn(min = 48.dp).testTag("area-list-add")) { Text("Add area list") }
+                    }
+                    ErrorText(vm.error)
+                }
+            }
+            item(key = "section-drawing") { SectionHeading("drawing", "Car drawing") }
+            item(key = "car-drawing") {
+                TapRow(onClick = openRegionLinks, modifier = Modifier.testTag("open-region-links")) {
+                    Text("Car drawing", style = MaterialTheme.typography.titleMedium)
+                    Text("Which area each part of the car picks", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "section-people") { SectionHeading("people", "People") }
+            item(key = "who-does-what") {
+                TapRow(onClick = openWhoDoesWhat, modifier = Modifier.testTag("open-who-does-what")) {
+                    Text("Who does what", style = MaterialTheme.typography.titleMedium)
+                    Text("Which people do each job", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "section-photos") { SectionHeading("photos", "Photos") }
+            item(key = "storage-report") {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("storage-report"), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(vm.folderName ?: "No photo folder picked yet", modifier = Modifier.testTag("storage-folder"))
+                        vm.figures?.let { f ->
+                            Text(Photos.storagePhotosText(f.knownFiles, f.knownBytes), modifier = Modifier.testTag("storage-photos"))
+                            if (f.missing > 0) Text(Photos.storageMissingText(f.missing), modifier = Modifier.testTag("storage-missing"))
+                            if (f.unknown > 0) Text(Photos.storageUnknownText(f.unknown), modifier = Modifier.testTag("storage-unknown"))
+                            vm.freeBytes?.let { Text(Photos.storageFreeText(it), modifier = Modifier.testTag("storage-free")) }
+                            if (f.reduced > 0) Text(Photos.storageReducedText(f.reduced), modifier = Modifier.testTag("storage-reduced"))
+                        }
+                    }
+                    TextButton(onClick = openPhotoFolder, modifier = Modifier.heightIn(min = 48.dp).testTag("storage-folder-change")) {
+                        Text(if (vm.folderName == null) "Pick folder" else "Change")
                     }
                 }
                 HorizontalDivider()

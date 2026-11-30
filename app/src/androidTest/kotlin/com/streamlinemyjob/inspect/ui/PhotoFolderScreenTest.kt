@@ -18,6 +18,7 @@ import com.streamlinemyjob.inspect.photo.TestDocumentsProvider
 import com.streamlinemyjob.inspect.testdata.Mutation
 import com.streamlinemyjob.inspect.testdata.RegGenerator
 import com.streamlinemyjob.inspect.testdata.SeedGenerator
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollListTo
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.back
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
@@ -117,6 +118,7 @@ class PhotoFolderScreenTest {
     fun settingsShowsTheFolderLineAndChangeOpensTheFolderScreen() = both("settings") { _ ->
         launch().use { scenario ->
             compose.openFromHome("settings")
+            compose.scrollListTo("settings-scroll", "storage-report")
             compose.waitForTag("storage-folder")
             compose.onNodeWithTag("storage-folder").assertTextEquals("No photo folder picked yet")
             compose.onNodeWithTag("storage-folder-change").assertTextContains("Pick folder")
@@ -124,6 +126,7 @@ class PhotoFolderScreenTest {
             compose.waitForTag("home-tile:settings")
             TestHooks.usePhotoFolder(TestDocumentsProvider.treeUri(InstrumentationRegistry.getInstrumentation().targetContext, sub = "Photos/Coordinator"))
             compose.openFromHome("settings")
+            compose.scrollListTo("settings-scroll", "storage-report")
             compose.waitForTag("storage-folder")
             compose.waitUntilText("storage-folder", "rw/Photos/Coordinator")
             compose.onNodeWithTag("storage-folder-change").assertTextContains("Change")

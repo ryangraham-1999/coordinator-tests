@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -205,7 +202,7 @@ fun PeopleScreen(
         }
         LazyColumn(Modifier.fillMaxWidth().testTag("people-list")) {
             items(vm.shown, key = { it.id }) { row ->
-                Column(Modifier.fillMaxWidth().clickable { openPerson(row.id) }.padding(vertical = 10.dp).testTag("person-row:${row.id}")) {
+                TapRow(onClick = { openPerson(row.id) }, modifier = Modifier.testTag("person-row:${row.id}")) {
                     Text(row.name, style = MaterialTheme.typography.titleMedium)
                     row.sub?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     Text(row.kind, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("person-kind:${row.id}"))

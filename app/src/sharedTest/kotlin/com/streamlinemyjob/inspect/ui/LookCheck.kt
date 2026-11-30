@@ -14,9 +14,11 @@ import com.streamlinemyjob.inspect.core.ThemeColours
 /**
  * The look checks (designs/stage-4-home-and-theme.md 4.7), run on the screen the compose rule shows:
  *  - **top bar colour**: the `top-bar` node's pixel at (8 dp, 8 dp) from its top left equals the theme's `topBar` exactly (on home the same for `home-banner`);
- *  - **touch size**: every node with a click action, not disabled, has touch bounds of at least 48 x 48 dp;
+ *  - **touch size**: every node with a click action, not disabled, has a size of at least 48 x 48 dp (its full layout size, also when it is scrolled out of sight);
  *  - **text contrast**: every node with text, not disabled, not inside a photo or the car drawing: its background is the most common pixel under it,
- *    its text colour the pixel with the highest contrast to that, and the two must reach 4.5:1.
+ *    its text colour the pixel with the highest contrast to that, and the two must reach 4.5:1. Only a node that is fully on screen can be judged (a
+ *    node cut by the screen's edge shows part of its border, not its text), so [run] scrolls every scrolling list or column to its end in steps and judges
+ *    each node when it is fully shown.
  * Test code only; no new library (Google's accessibility framework is not allowed, 4.7).
  */
 object LookCheck {
@@ -32,6 +34,13 @@ object LookCheck {
     /** Subtrees whose pixels are a photo, the camera picture or the car drawing, which are not text on a surface. */
     private val SKIPPED_TAGS = listOf("car-drawing", "drawing-magnifier", "photo-viewer", "photo-strip", "photo-page", "camera-preview", "finding-photos")
 
+    /**
+     * The dots and number marks drawn on the car drawing (`finding-dot:<n>`, `vehicle-dot:<id>`) are part of the drawing: they are small on purpose, so
+     * the owner can mark a precise spot, and their size and taps are the drawing's (stage 1; stage 4 must not change the drawing). They are left out of
+     * the touch check only; their text is still judged for contrast.
+     */
+    private val DRAWING_MARKS = listOf("finding-dot:", "vehicle-dot:")
+
     private fun tagOf(n: SemanticsNode): String? = n.config.getOrNull(SemanticsProperties.TestTag)
 
     private fun inSkipped(n: SemanticsNode): Boolean {
@@ -43,6 +52,8 @@ object LookCheck {
         }
         return false
     }
+
+    private fun isMark(n: SemanticsNode): Boolean = tagOf(n)?.let { t -> DRAWING_MARKS.any { t.startsWith(it) } } == true
 
     private fun all(root: SemanticsNode): List<SemanticsNode> {
         val out = ArrayList<SemanticsNode>()
@@ -62,15 +73,43 @@ object LookCheck {
         val root = compose.onRoot().fetchSemanticsNode()
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         val density = compose.density.density
-        val nodes = all(root)
+        var nodes = all(root)
         // `within` (a panel or dialog drawn over the screen): only that part is judged, and the top bar, which sits under the panel's scrim, is not.
         if (within != null) {
             val panel = nodes.firstOrNull { tagOf(it) == within } ?: return listOf(Failure(COLOUR, within, "no node with this tag on the screen"))
             val inside = all(panel)
-            return touch(inside, density) + contrast(inside, bitmap)
+            return touch(inside, density) + contrast(inside, bitmap, density)
         }
-        return colour(nodes, bitmap, density, topBar) + touch(nodes, density) + contrast(nodes, bitmap)
+        val found = LinkedHashMap<String, Failure>()
+        fun add(list: List<Failure>) { for (f in list) found.putIfAbsent("${f.check} ${f.node}", f) }
+        add(colour(nodes, bitmap, density, topBar) + touch(nodes, density) + contrast(nodes, bitmap, density))
+        // Scroll every scrolling list or column on, a screenful at a time, and judge what each step shows.
+        for (step in 0 until MAX_SCROLL_STEPS) {
+            val scrollers = nodes.filter { scrollable(it) }
+            if (scrollers.isEmpty()) break
+            var moved = false
+            for (s in scrollers) {
+                val range = s.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) ?: continue
+                if (range.value() >= range.maxValue() - 0.5f) continue
+                val by = s.config[SemanticsActions.ScrollBy].action ?: continue
+                compose.runOnIdle { by(0f, s.size.height * 0.8f) }
+                moved = true
+            }
+            if (!moved) break
+            compose.waitForIdle()
+            val next = compose.onRoot().fetchSemanticsNode()
+            val shot = compose.onRoot().captureToImage().asAndroidBitmap()
+            val now = all(next)
+            add(touch(now, density) + contrast(now, shot, density))
+            nodes = now
+        }
+        return found.values.toList()
     }
+
+    private const val MAX_SCROLL_STEPS = 30
+
+    private fun scrollable(n: SemanticsNode): Boolean =
+        n.config.contains(SemanticsActions.ScrollBy) && n.config.contains(SemanticsProperties.VerticalScrollAxisRange)
 
     fun colour(nodes: List<SemanticsNode>, bitmap: Bitmap, density: Float, topBar: Int): List<Failure> {
         // The launch screen (4.4) is the logo on the background: it has no top bar and no banner, so this check does not apply to it
@@ -85,23 +124,26 @@ object LookCheck {
     }
 
     fun touch(nodes: List<SemanticsNode>, density: Float): List<Failure> = nodes.filter {
-        it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.Disabled) && !inSkipped(it)
+        it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.Disabled) && !inSkipped(it) && !isMark(it)
     }.mapNotNull { n ->
-        val b = n.boundsInRoot
-        val w = b.width / density
-        val h = b.height / density
+        val w = n.size.width / density
+        val h = n.size.height / density
         if (w >= 47.5f && h >= 47.5f) null else Failure(TOUCH, describe(n), "%.1f x %.1f dp".format(w, h))
     }
 
-    fun contrast(nodes: List<SemanticsNode>, bitmap: Bitmap): List<Failure> = nodes.filter {
+    fun contrast(nodes: List<SemanticsNode>, bitmap: Bitmap, density: Float): List<Failure> = nodes.filter {
         it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text.isNotBlank() } == true &&
             !it.config.contains(SemanticsProperties.Disabled) && !inSkipped(it)
     }.mapNotNull { n ->
         val b = n.boundsInRoot
-        val left = b.left.toInt().coerceIn(0, bitmap.width)
-        val top = b.top.toInt().coerceIn(0, bitmap.height)
-        val right = b.right.toInt().coerceIn(0, bitmap.width)
-        val bottom = b.bottom.toInt().coerceIn(0, bitmap.height)
+        // Cut by the edge of the screen (or of a scrolling area): only part of it shows, so its text cannot be judged until it is scrolled into full view.
+        if (n.size.width == 0 || n.size.height == 0 || b.width < n.size.width - 1f || b.height < n.size.height - 1f) return@mapNotNull null
+        // A control (a chip, a button) can have a 1 dp border drawn inside its bounds; the border is not its text, so it is left out of what is judged.
+        val inset = if (n.config.contains(SemanticsActions.OnClick)) (1.5f * density).toInt() else 0
+        val left = (b.left.toInt() + inset).coerceIn(0, bitmap.width)
+        val top = (b.top.toInt() + inset).coerceIn(0, bitmap.height)
+        val right = (b.right.toInt() - inset).coerceIn(0, bitmap.width)
+        val bottom = (b.bottom.toInt() - inset).coerceIn(0, bitmap.height)
         val w = right - left
         val h = bottom - top
         if (w < 2 || h < 2) return@mapNotNull null
@@ -118,6 +160,6 @@ object LookCheck {
         }
         if (counts.size == 1) return@mapNotNull null // nothing drawn under it: no text pixels to judge
         if (bestContrast >= ThemeColours.TEXT_CONTRAST) null
-        else Failure(CONTRAST, describe(n), "${ThemeColours.formatHex(best)} on ${ThemeColours.formatHex(background)} = ${"%.2f".format(bestContrast)}:1")
+        else Failure(CONTRAST, describe(n), "text \"${n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.take(30)}\": ${ThemeColours.formatHex(best)} on ${ThemeColours.formatHex(background)} = ${"%.2f".format(bestContrast)}:1")
     }
 }

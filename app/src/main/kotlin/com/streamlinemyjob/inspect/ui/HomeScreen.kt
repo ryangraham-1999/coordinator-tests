@@ -1,5 +1,6 @@
 package com.streamlinemyjob.inspect.ui
 
+import com.streamlinemyjob.inspect.ui.theme.Plate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,10 +101,10 @@ fun HomeScreen(container: AppContainer, openVehicle: (String) -> Unit, openRoute
                 onValueChange = vm::search,
                 label = { Text("Search regs") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+                keyboardOptions = RegKeyboard,
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                 trailingIcon = if (vm.query.isEmpty()) null else {
-                    { IconButton(onClick = { vm.search("") }, modifier = Modifier.testTag("home-search-clear")) { Icon(AppIcons.Clear, contentDescription = "Clear search") } }
+                    { IconAction(AppIcons.Clear, "Clear search", { vm.search("") }, Modifier.testTag("home-search-clear")) }
                 },
                 modifier = Modifier.fillMaxWidth().padding(16.dp).testTag("home-search"),
             )
@@ -168,9 +169,11 @@ private fun Results(vm: VehiclesViewModel, openVehicle: (String) -> Unit) {
             }
         }
         items(vm.rows, key = { it.id }) { row ->
-            Column(Modifier.fillMaxWidth().clickable { openVehicle(row.id) }.padding(vertical = 12.dp).testTag("home-result:${row.id}")) {
-                Text(row.regDisplay, style = MaterialTheme.typography.titleMedium)
-                Text(row.latest?.let { Dates.format(it) } ?: "No inspections", style = MaterialTheme.typography.bodyMedium)
+            TapRow(onClick = { openVehicle(row.id) }, modifier = Modifier.testTag("home-result:${row.id}")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Plate(row.regDisplay)
+                    Text(row.latest?.let { Dates.format(it) } ?: "No inspections", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
+                }
             }
             HorizontalDivider()
         }

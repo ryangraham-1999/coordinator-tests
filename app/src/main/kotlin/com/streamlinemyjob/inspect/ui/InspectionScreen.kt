@@ -1,5 +1,7 @@
 package com.streamlinemyjob.inspect.ui
 
+import com.streamlinemyjob.inspect.ui.theme.Plate
+import com.streamlinemyjob.inspect.ui.theme.AppIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,12 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -148,16 +148,16 @@ fun InspectionScreen(
     val inspection = vm.inspection
     ScreenFrame(
         title = vm.reg,
-        actions = {
-            TextButton(onClick = { inspection?.let { edit(it.vehicleId) } }, modifier = Modifier.testTag("inspection-edit")) { Text("Edit") }
-            TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("inspection-delete")) { Text("Delete") }
-        },
+        titleContent = { Plate(vm.reg) },
+        actions = { IconAction(AppIcons.Edit, "Edit", { inspection?.let { edit(it.vehicleId) } }, Modifier.testTag("inspection-edit")) },
+        menu = listOf(MenuItem("inspection-delete", "Delete", destructive = true, onClick = vm::askDelete)),
+        bottomAction = BottomAction("finding-add", "Add finding", onClick = addFinding),
     ) {
         ErrorText(vm.error)
         if (inspection != null) {
             Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
             Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyLarge)
-            Button(onClick = addFinding, modifier = Modifier.padding(vertical = 8.dp).testTag("finding-add")) { Text("Add finding") }
+            if (vm.findings.isEmpty()) Text("No findings yet. Tap the car or Add finding.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp).testTag("findings-empty"))
             LazyColumn(Modifier.fillMaxWidth()) {
                 item(key = "overview") {
                     val markers = vm.findings.mapIndexedNotNull { index, resolved ->

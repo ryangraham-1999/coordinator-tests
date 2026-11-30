@@ -12,9 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -196,7 +194,7 @@ fun WhoDoesWhatScreen(container: AppContainer) {
                     } else {
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp).testTag("contractor-picker-list")) {
                             items(vm.pickerPeople, key = { it.id }) { p ->
-                                Column(Modifier.fillMaxWidth().clickable { vm.add(actionId, p.id) }.padding(vertical = 8.dp).testTag("contractor-pick:${p.id}")) {
+                                TapRow(onClick = { vm.add(actionId, p.id) }, modifier = Modifier.testTag("contractor-pick:${p.id}")) {
                                     Text(p.name, style = MaterialTheme.typography.titleSmall)
                                     p.sub?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 }

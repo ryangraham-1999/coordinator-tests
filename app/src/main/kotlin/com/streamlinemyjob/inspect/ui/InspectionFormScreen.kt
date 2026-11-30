@@ -2,19 +2,18 @@
 
 package com.streamlinemyjob.inspect.ui
 
+import com.streamlinemyjob.inspect.ui.theme.AppIcons
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,14 +61,25 @@ class InspectionFormViewModel(
 
     private var loaded = false
 
+    /** What the form opened with (4.8): today's date and no mileage for a new inspection, the inspection's own for an edit. */
+    private val tracker = ChangeTracker { listOf(date, mileage) }
+    val guard = DiscardGuard { tracker.changed }
+
+    // A new inspection opens with today's date at once (see the vehicle form).
+    init {
+        if (inspectionId == null) tracker.markOpened()
+    }
+
     fun load() {
-        if (loaded || inspectionId == null) return
+        if (loaded) return
         loaded = true
+        if (inspectionId == null) return
         viewModelScope.launch {
             io { container.repository().inspection(inspectionId) }?.let {
                 date = Dates.format(Dates.fromStored(it.date))
                 mileage = it.mileage.toString()
             }
+            tracker.markOpened()
         }
     }
 
@@ -122,17 +132,15 @@ fun InspectionFormScreen(container: AppContainer, vehicleId: String, inspectionI
     val vm: InspectionFormViewModel = viewModel { InspectionFormViewModel(container, vehicleId, inspectionId) }
     LaunchedEffect(Unit) { vm.load() }
     var picking by remember { mutableStateOf(false) }
-    ScreenFrame(title = if (inspectionId == null) "New inspection" else "Edit inspection") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = vm.date,
-                onValueChange = { vm.date = it },
-                label = { Text("Date (DD/MM/YYYY)") },
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("date-input"),
-            )
-            TextButton(onClick = { picking = true }, modifier = Modifier.testTag("date-picker-open")) { Text("Calendar") }
-        }
+    ScreenFrame(title = if (inspectionId == null) "New inspection" else "Edit inspection", guard = vm.guard, bottomAction = BottomAction("save", "Save") { vm.save(false, saved) }) {
+        OutlinedTextField(
+            value = vm.date,
+            onValueChange = { vm.date = it },
+            label = { Text("Date (DD/MM/YYYY)") },
+            singleLine = true,
+            trailingIcon = { IconAction(AppIcons.Calendar, "Calendar", { picking = true }, Modifier.testTag("date-picker-open")) },
+            modifier = Modifier.fillMaxWidth().testTag("date-input"),
+        )
         OutlinedTextField(
             value = vm.mileage,
             onValueChange = { vm.mileage = it },
@@ -142,7 +150,6 @@ fun InspectionFormScreen(container: AppContainer, vehicleId: String, inspectionI
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("mileage-input"),
         )
         ErrorText(vm.error)
-        Button(onClick = { vm.save(false, saved) }, modifier = Modifier.padding(vertical = 8.dp).testTag("save")) { Text("Save") }
     }
     if (picking) {
         val today = LocalDate.now()

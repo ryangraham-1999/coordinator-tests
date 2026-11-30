@@ -1,5 +1,6 @@
 package com.streamlinemyjob.inspect.ui
 
+import com.streamlinemyjob.inspect.ui.theme.AppIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
@@ -8,11 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,10 +114,8 @@ fun PersonScreen(
     val person = vm.person
     ScreenFrame(
         title = person?.name ?: "Person",
-        actions = {
-            TextButton(onClick = edit, modifier = Modifier.testTag("person-edit")) { Text("Edit") }
-            TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("person-delete")) { Text("Delete") }
-        },
+        actions = { IconAction(AppIcons.Edit, "Edit", edit, Modifier.testTag("person-edit")) },
+        menu = listOf(MenuItem("person-delete", "Delete", destructive = true, onClick = vm::askDelete)),
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             ErrorText(vm.error)

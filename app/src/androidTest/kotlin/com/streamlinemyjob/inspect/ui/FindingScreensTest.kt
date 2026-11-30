@@ -9,6 +9,7 @@ import com.streamlinemyjob.inspect.data.OfferedValue
 import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.testdata.RegGenerator
 import com.streamlinemyjob.inspect.testdata.Snapshot
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openMore
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.container
@@ -184,13 +185,13 @@ class FindingScreensTest {
 
             // Open it, choose "No action", leave; open it again: that chip is selected, tap it, save: not chosen yet again.
             compose.click("finding-row:${saved.id}")
-            compose.waitForTag("finding-delete")
+            compose.waitForTag("top-more")
             compose.activate("action-none")
             compose.activate("save")
             compose.waitForTag("finding-add")
             compose.waitForData { s -> s.findings.single().noAction }
             compose.click("finding-row:${saved.id}")
-            compose.waitForTag("finding-delete")
+            compose.waitForTag("top-more")
             compose.activate("action-none")
             compose.activate("save")
             compose.waitForTag("finding-add")
@@ -229,7 +230,7 @@ class FindingScreensTest {
 
             // Edit: the editor shows what was saved; change the damage and drop the note.
             compose.click("finding-row:${saved.id}")
-            compose.waitForTag("finding-delete")
+            compose.waitForTag("top-more")
             compose.activate("value:${damage2.valueId}")
             compose.typeInto("note-input", "")
             compose.activate("save")
@@ -243,11 +244,11 @@ class FindingScreensTest {
 
             // Delete: asks first; Cancel keeps it, Delete removes it.
             compose.click("finding-row:${saved.id}")
-            compose.click("finding-delete")
+            compose.openMore("finding-delete"); compose.click("finding-delete")
             compose.click("cancel")
             compose.waitForNoTag("cancel")
             assertEquals(1, snapshot().findings.size)
-            compose.click("finding-delete")
+            compose.openMore("finding-delete"); compose.click("finding-delete")
             compose.click("confirm")
             compose.waitForTag("finding-add")
             compose.waitForData { it.findings.isEmpty() }

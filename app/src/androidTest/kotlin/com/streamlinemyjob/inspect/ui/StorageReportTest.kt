@@ -21,6 +21,7 @@ import com.streamlinemyjob.inspect.photo.TestDocumentsProvider
 import com.streamlinemyjob.inspect.testdata.Mutation
 import com.streamlinemyjob.inspect.testdata.RegGenerator
 import com.streamlinemyjob.inspect.testdata.SeedGenerator
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollListTo
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.back
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
@@ -94,6 +95,7 @@ class StorageReportTest {
 
     private fun openSettings() {
         compose.openFromHome("settings")
+        compose.scrollListTo("settings-scroll", "storage-report")
         compose.waitForTag("storage-photos")
     }
 
@@ -182,6 +184,7 @@ class StorageReportTest {
         TestHooks.clearPhotoFolder()
         launch().use {
             compose.openFromHome("settings")
+            compose.scrollListTo("settings-scroll", "storage-report")
             compose.waitForTag("storage-folder")
             compose.onNodeWithTag("storage-folder").assertTextEquals("No photo folder picked yet")
             assertEquals(0, count("storage-photos"))
