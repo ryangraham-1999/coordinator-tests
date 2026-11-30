@@ -126,8 +126,20 @@ object RepoCodes {
     /** 4.5: `movePhoto` to a position outside 0..n-1. */
     const val PHOTO_POSITION = "PHOTO_POSITION"
 
-    /** The vehicle, inspection, finding, photo, list or value named by id does not exist. */
+    /** The vehicle, inspection, finding, photo, list, value, person or link named by id does not exist. */
     const val NOT_FOUND = "NOT_FOUND"
+
+    /** Stage 3 design 4.5: another person has the same name key and the caller has not confirmed (choice 4); the detail is that person's name. */
+    const val SAME_NAME_UNCONFIRMED = "SAME_NAME_UNCONFIRMED"
+
+    /** 4.5: `PersonFields.internal` is null, so neither Internal nor External was picked (choice 2). */
+    const val PERSON_KIND_NOT_PICKED = "PERSON_KIND_NOT_PICKED"
+
+    /** 4.5: `linkContractor` of a person already linked to the action. */
+    const val CONTRACTOR_LINKED = "CONTRACTOR_LINKED"
+
+    /** 4.5: `unlinkContractor` or `setDefaultContractor` of a person not linked to the action. */
+    const val CONTRACTOR_NOT_LINKED = "CONTRACTOR_NOT_LINKED"
 }
 
 /** One row of the Settings screen (4.16): a list with its name, role and number of active values. */
@@ -147,3 +159,44 @@ data class ListDetail(val list: SettingsList, val active: List<ListValueItem>, v
 
 /** The storage report's figures (stage 2 design 4.8): see `Repository.storageFigures`. */
 data class StorageFigures(val knownFiles: Int, val knownBytes: Long, val missing: Int, val unknown: Int, val reduced: Int)
+
+// ---- Stage 3: people and who does what (designs/stage-3-phone-book.md 4.5) ----
+
+/** What the form and imports pass for one person (raw text). [internal] is null until Internal or External has been picked (choice 2). */
+data class PersonFields(
+    val name: String,
+    val jobTitle: String?,
+    val does: String?,
+    val phone: String?,
+    val email: String?,
+    val internal: Boolean?,
+)
+
+/** A default that changed hands because the old default left the action: [newDefaultPersonId] is now the default for [actionId] (choice 13). */
+data class Promotion(val actionId: String, val newDefaultPersonId: String)
+
+/** An action a person is linked to (an active one unless [removed]) and whether they are its default. */
+data class PersonAction(val actionId: String, val name: String, val isDefault: Boolean, val removed: Boolean = false)
+
+/** One person with the actions they are linked to, for the list: only active actions (4.5 `people()`). */
+data class PersonWithActions(val person: Person, val actions: List<PersonAction>) {
+    /** What 4.3's search and order work on. */
+    fun entry(): com.streamlinemyjob.inspect.core.People.Entry = com.streamlinemyjob.inspect.core.People.Entry(
+        person.id, person.name, person.jobTitle, person.does, person.phone, person.email, person.internal, actions.map { it.name },
+    )
+}
+
+/** One contractor of an action (4.5 `contractorsFor`, `whoDoesWhat`). */
+data class Contractor(val person: Person, val position: Int, val isDefault: Boolean)
+
+/** One action of "who does what": [removed] is set for a removed action that still has links (choice 17). */
+data class ActionContractors(val actionId: String, val name: String, val removed: Boolean, val contractors: List<Contractor>)
+
+/** An action with no one linked (4.5 `actionsWithNoContractor`). */
+data class ActionRef(val actionId: String, val name: String)
+
+/** What deleting a person would do, for the dialog (4.5 `countsForPerson`): the active actions they come off, and the promotions it makes. */
+data class PersonCounts(val actions: List<ActionRef>, val promotions: List<Promotion>)
+
+/** What `importPeople` did: [added] people were written; [alreadyThere] matched someone in the phone book now; [repeated] matched an earlier row. */
+data class ImportCounts(val added: Int, val alreadyThere: Int, val repeated: Int)

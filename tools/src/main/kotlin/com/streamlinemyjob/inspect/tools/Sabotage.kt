@@ -38,6 +38,8 @@ class Sabotage(
         const val LINKS = "app/src/main/assets/drawing/links.json"
         const val ALLOWED_PERMISSIONS = "config/allowed-permissions.txt"
         const val CAMERA_PERMISSION = "android.permission.CAMERA"
+        const val REPOSITORY = "app/src/main/kotlin/com/streamlinemyjob/inspect/data/Repository.kt"
+        const val DEFAULT_ANCHOR = "// selftest anchor: clear the old default"
         const val CORE_TEST_DIR = "core/src/test/kotlin/com/streamlinemyjob/inspect/core"
         const val SABOTAGE_CLASS = "SelfTestSabotage"
         const val INTERNET = """<uses-permission android:name="android.permission.INTERNET"/>"""
@@ -48,7 +50,7 @@ class Sabotage(
         private val ID_FIELD = Regex("\"id\"\\s*:\\s*\"([^\"\\\\]*)\"")
         private val REGION_FIELD = Regex("(\"region\"\\s*:\\s*\")[^\"\\\\]*")
 
-        /** The sabotages added so far (S1.6, S1.7, S1.26, S1.14, S2.7), in the order 4.6's table lists them. */
+        /** The sabotages added so far (S1.6, S1.7, S1.26, S1.14, S2.7, S3.4), in the order 4.6's table lists them. */
         val ALL: List<Sabotage> = listOf(
             Sabotage("failing-test", listOf("unit"), "unit", "UNIT", mentions = SABOTAGE_CLASS) { root ->
                 val dir = File(root, CORE_TEST_DIR)
@@ -92,6 +94,10 @@ class Sabotage(
             Sabotage("camera-not-allowed", listOf("build", "manifest"), "manifest", "MANIFEST_NOT_ALLOWED $CAMERA_PERMISSION") { root ->
                 edit(File(root, ALLOWED_PERMISSIONS)) { text -> withoutLine(text, CAMERA_PERMISSION) }
             },
+            // Stage 3 design 6: the property test guards "exactly one default": the statement that clears the old default goes.
+            Sabotage("contractor-two-defaults", listOf("unit"), "unit", "UNIT", mentions = "PersonDataTest") { root ->
+                edit(File(root, REPOSITORY)) { text -> withoutLineAfter(text, DEFAULT_ANCHOR) }
+            },
         )
 
         /**
@@ -117,6 +123,14 @@ class Sabotage(
             val lines = text.lines()
             if (lines.none { it.trim() == line }) return null
             return lines.filter { it.trim() != line }.joinToString("\n")
+        }
+
+        /** [text] without the line right after the line that is exactly [anchor] (trimmed). Null (no anchor, or nothing after it) if there is none. */
+        internal fun withoutLineAfter(text: String, anchor: String): String? {
+            val lines = text.lines()
+            val at = lines.indexOfFirst { it.trim() == anchor }
+            if (at < 0 || at + 1 >= lines.size) return null
+            return (lines.take(at + 1) + lines.drop(at + 2)).joinToString("\n")
         }
 
         /** Rewrites [file] with [change]'s result; false if the file is missing or [change] found no anchor (null). */

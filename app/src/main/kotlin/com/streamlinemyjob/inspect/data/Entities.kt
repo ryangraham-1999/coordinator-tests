@@ -160,3 +160,43 @@ data class AppSetting(
         const val PHOTO_FOLDER = "photo_folder"
     }
 }
+
+/**
+ * One person in the phone book (designs/stage-3-phone-book.md 4.4, version 5). Every text field is stored as cleaned (4.2);
+ * an optional field with nothing in it is NULL, never an empty string. [nameKey] is `Text.key(name)`, stored so the list can
+ * be sorted by the database and `DataCheck` can check it. [internal] is 1 for Internal, 0 for External; it is never unset.
+ */
+@Entity(tableName = "person", indices = [Index("name_key")])
+data class Person(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "name_key") val nameKey: String,
+    @ColumnInfo(name = "job_title") val jobTitle: String?,
+    val does: String?,
+    val phone: String?,
+    val email: String?,
+    val internal: Boolean,
+    /** Epoch ms UTC, from the Repository's clock. */
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+/**
+ * "Who does what" (4.4, 4.5): one person linked to one ACTION value. [position] is 0..n-1 within the action, in the order
+ * linked; [isDefault] is 1 on exactly one link of every action that has links. The Repository keeps both; `DataCheck` reads them.
+ */
+@Entity(
+    tableName = "action_contractor",
+    primaryKeys = ["action_value_id", "person_id"],
+    foreignKeys = [
+        ForeignKey(entity = TagValue::class, parentColumns = ["id"], childColumns = ["action_value_id"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = Person::class, parentColumns = ["id"], childColumns = ["person_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("person_id")],
+)
+data class ActionContractor(
+    @ColumnInfo(name = "action_value_id") val actionValueId: String,
+    @ColumnInfo(name = "person_id") val personId: String,
+    val position: Int,
+    @ColumnInfo(name = "is_default") val isDefault: Boolean,
+)
