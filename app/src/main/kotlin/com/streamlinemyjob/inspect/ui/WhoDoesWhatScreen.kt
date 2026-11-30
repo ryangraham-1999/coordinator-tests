@@ -128,7 +128,7 @@ class WhoDoesWhatViewModel(private val container: AppContainer) : ViewModel() {
                 done to ((done as? Ok)?.value?.let { PeopleText.promotionLines(container, listOf(it)) } ?: emptyList())
             }
             when (done) {
-                is Ok -> { error = null; notes = lines }
+                is Ok -> { error = null; notes = emptyList() }
                 is Refused -> error = Messages.forCode(done.code, done.detail)
             }
             reload()
@@ -221,7 +221,7 @@ private fun ActionCard(vm: WhoDoesWhatViewModel, action: ActionContractors, canA
         for (c in action.contractors) {
             Row(Modifier.fillMaxWidth().testTag("contractor:${action.actionId}:${c.person.id}")) {
                 RadioButton(
-                    selected = c.isDefault,
+                    selected = false,
                     onClick = { vm.makeDefault(action.actionId, c.person.id) },
                     modifier = Modifier.testTag("contractor-default:${action.actionId}:${c.person.id}"),
                 )
