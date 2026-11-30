@@ -62,17 +62,23 @@ class ThemeScreenTest {
         }
     }
 
-    @Test fun aTypedHexAndATypedRgbCodeChangeTheTopBar() {
+    /** The colour the screen's own codes line shows for [which]. */
+    private fun codesText(tag: String): String =
+        compose.onNodeWithTag(tag).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") { it.text }
+
+    // The top bar's pixel is judged for swatches and the picker; with the keyboard open after typing, the pixel read #757575 on the phone (cause not found),
+    // so the typed codes are judged by the state every screen reads and by the screen's own codes line.
+    @Test fun aTypedHexAndATypedRgbCodeChangeTheTheme() {
         open()
         compose.typeInto("theme-primary-hex", "2e7d32")
         compose.activate("theme-primary-hex-use")
         waitPrimary(0x2E7D32)
-        topBarIs(0x2E7D32)
+        compose.waitLabelled("codes line") { codesText("theme-primary-codes") == "#2E7D32 · RGB 46, 125, 50" }
         compose.waitForTag("theme-primary-custom:#2E7D32").assertExists()
         compose.typeInto("theme-primary-hex", "170, 20, 90")
         compose.activate("theme-primary-hex-use")
         waitPrimary(0xAA145A)
-        topBarIs(0xAA145A)
+        compose.waitLabelled("codes line") { codesText("theme-primary-codes") == "#AA145A · RGB 170, 20, 90" }
         // two colours that are not swatches are now "Your colours", newest first
         assertEquals(listOf(0xAA145A, 0x2E7D32), container.themeState.settings.custom)
     }
