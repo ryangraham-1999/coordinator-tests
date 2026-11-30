@@ -40,7 +40,7 @@ data class Snapshot(
         val id: String,
         val inspectionId: String,
         val areaValueId: String,
-        val damageValueId: String,
+        val damageValueId: String?,
         val actionValueId: String?,
         /** "No action" chosen on purpose (4.29): `actionValueId` null and this true; both null and false is not chosen yet. */
         val noAction: Boolean,

@@ -78,6 +78,7 @@ data class FindingPhotoCount(val findingId: String, val n: Int)
 @Dao
 interface PhotoDao {
     @Insert fun insert(photo: Photo)
+    @androidx.room.Update fun update(photo: Photo)
     @Query("SELECT * FROM photo WHERE id = :id") fun get(id: String): Photo?
     @Query("SELECT * FROM photo ORDER BY id") fun all(): List<Photo>
     @Query("SELECT * FROM photo WHERE finding_id = :findingId ORDER BY position, id") fun forFinding(findingId: String): List<Photo>

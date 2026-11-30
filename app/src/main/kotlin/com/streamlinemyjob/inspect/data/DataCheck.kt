@@ -125,7 +125,7 @@ object DataCheck {
 
         // IC_FINDING_ROLE (a missing value is IC_ORPHAN's business, not this one's)
         for (f in findings) {
-            val slots = listOfNotNull(Role.AREA to f.areaValueId, Role.DAMAGE to f.damageValueId, f.actionValueId?.let { Role.ACTION to it })
+            val slots = listOfNotNull(Role.AREA to f.areaValueId, f.damageValueId?.let { Role.DAMAGE to it }, f.actionValueId?.let { Role.ACTION to it })
             for ((role, valueId) in slots) {
                 val list = valueById[valueId]?.let { listById[it.listId] } ?: continue
                 if (list.role != role) add(IC_FINDING_ROLE, f.id, valueId)

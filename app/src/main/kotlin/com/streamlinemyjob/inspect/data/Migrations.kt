@@ -79,3 +79,40 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_action_contractor_person_id` ON `action_contractor` (`person_id`)")
     }
 }
+
+/**
+ * Version 5 to 6 (S4.8b, designs/stage-4-home-and-theme.md 4.9a), hand-written so the SQL is reviewed. `finding.damage_value_id` may now
+ * be NULL (a finding saved by "Take photo" before its damage type is picked). SQLite cannot drop a NOT NULL, so the table is made
+ * again as Room's exported `6.json` writes it, every row copied unchanged, the old table dropped and the new one renamed (SQLite's
+ * own steps for a table change). Foreign keys are still off here (they are switched on when the database opens, after the
+ * migration), so dropping the old table does not delete any photo. `photo` gets `stamp_damage_id`, `stamp_end_px` and
+ * `stamp_font_px`, NULL for every photo so far (none of their stamps shows a damage type, and where their text ends was not kept, so
+ * the damage is never added to them).
+ */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `finding_new` (`id` TEXT NOT NULL, `inspection_id` TEXT NOT NULL, `area_value_id` TEXT NOT NULL, " +
+                "`damage_value_id` TEXT, `action_value_id` TEXT, `no_action` INTEGER NOT NULL DEFAULT 0, `note` TEXT, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `dot_x` REAL, `dot_y` REAL, `dot_drawing` TEXT, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`inspection_id`) REFERENCES `inspection`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`area_value_id`) REFERENCES `tag_value`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                "FOREIGN KEY(`damage_value_id`) REFERENCES `tag_value`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                "FOREIGN KEY(`action_value_id`) REFERENCES `tag_value`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        )
+        db.execSQL(
+            "INSERT INTO `finding_new` (`id`, `inspection_id`, `area_value_id`, `damage_value_id`, `action_value_id`, `no_action`, `note`, " +
+                "`created_at`, `updated_at`, `dot_x`, `dot_y`, `dot_drawing`) SELECT `id`, `inspection_id`, `area_value_id`, `damage_value_id`, " +
+                "`action_value_id`, `no_action`, `note`, `created_at`, `updated_at`, `dot_x`, `dot_y`, `dot_drawing` FROM `finding`",
+        )
+        db.execSQL("DROP TABLE `finding`")
+        db.execSQL("ALTER TABLE `finding_new` RENAME TO `finding`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_finding_inspection_id` ON `finding` (`inspection_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_finding_area_value_id` ON `finding` (`area_value_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_finding_damage_value_id` ON `finding` (`damage_value_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_finding_action_value_id` ON `finding` (`action_value_id`)")
+        db.execSQL("ALTER TABLE `photo` ADD COLUMN `stamp_damage_id` TEXT")
+        db.execSQL("ALTER TABLE `photo` ADD COLUMN `stamp_end_px` INTEGER")
+        db.execSQL("ALTER TABLE `photo` ADD COLUMN `stamp_font_px` INTEGER")
+    }
+}
