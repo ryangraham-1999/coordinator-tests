@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -75,6 +76,22 @@ object ScreenTestSupport {
     fun ComposeTestRule.waitForTag(tag: String): SemanticsNodeInteraction {
         waitLabelled("tag $tag") { onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
         return onNodeWithTag(tag)
+    }
+
+    /**
+     * Scrolls the list [listTag] to the row [tag], retrying until it works: a lazy list's rows load a moment after the screen opens
+     * (and after a write), and `performScrollToNode` fails with "No node found ... in scrollable container" while the row is not
+     * there yet. Never scroll with a bare `performScrollToNode` right after opening a screen or changing a filter.
+     */
+    fun ComposeTestRule.scrollListTo(listTag: String, tag: String) {
+        waitLabelled("to scroll $listTag to $tag") {
+            try {
+                onNodeWithTag(listTag).performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
+                true
+            } catch (e: AssertionError) {
+                false
+            }
+        }
     }
 
     fun ComposeTestRule.waitForNoTag(tag: String) {

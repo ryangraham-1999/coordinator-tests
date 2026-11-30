@@ -183,7 +183,11 @@ class FingerDragTest {
             assertEquals(expected, container.repository().photosForFinding(finding).map { it.id })
             assertEquals(listOf(0, 1, 2, 3), container.repository().photosForFinding(finding).map { it.position })
             // The owner has now moved a photo, so the hint that teaches it is done with.
-            assertEquals(com.streamlinemyjob.inspect.photo.HintStore.SHOW_TIMES, container.hints.shownCount(com.streamlinemyjob.inspect.photo.HintStore.MOVE_PHOTO))
+            // The hint is dismissed by the screen after the move is stored (`FindingEditorViewModel.movePhoto`), a moment after
+            // the new order can first be read; reading the count once here raced it (expected 3 but was 1). Wait for it.
+            compose.waitLabelled("the move hint to be done with") {
+                container.hints.shownCount(com.streamlinemyjob.inspect.photo.HintStore.MOVE_PHOTO) == com.streamlinemyjob.inspect.photo.HintStore.SHOW_TIMES
+            }
             note("order checked")
         }
     }

@@ -139,3 +139,39 @@ interface AppSettingDao {
     @Query("DELETE FROM app_setting WHERE `key` = :key") fun delete(key: String)
     @Query("SELECT * FROM app_setting ORDER BY `key`") fun all(): List<AppSetting>
 }
+
+/** The person table (designs/stage-3-phone-book.md 4.4, 4.5). Only the Repository, DataCheck and the test snapshot call it. */
+@Dao
+interface PersonDao {
+    @Insert fun insert(person: Person)
+    @Update fun update(person: Person)
+    @Query("DELETE FROM person WHERE id = :id") fun delete(id: String): Int
+    @Query("SELECT * FROM person WHERE id = :id") fun get(id: String): Person?
+    @Query("SELECT * FROM person ORDER BY id") fun all(): List<Person>
+    @Query("SELECT * FROM person WHERE name_key = :nameKey ORDER BY id") fun withNameKey(nameKey: String): List<Person>
+
+    /** People whose `internal` is neither 0 nor 1 (`IC_PERSON_FIELDS`); a Boolean column cannot show it. */
+    @Query("SELECT id FROM person WHERE internal NOT IN (0, 1) ORDER BY id") fun badInternal(): List<String>
+}
+
+/** The action_contractor table (4.4, 4.5). */
+@Dao
+interface ContractorDao {
+    @Insert fun insert(link: ActionContractor)
+    @Query("SELECT * FROM action_contractor ORDER BY action_value_id, person_id") fun all(): List<ActionContractor>
+    @Query("SELECT * FROM action_contractor WHERE action_value_id = :actionId ORDER BY position, person_id") fun forAction(actionId: String): List<ActionContractor>
+    @Query("SELECT * FROM action_contractor WHERE person_id = :personId ORDER BY action_value_id") fun forPerson(personId: String): List<ActionContractor>
+    @Query("SELECT * FROM action_contractor WHERE action_value_id = :actionId AND person_id = :personId")
+    fun get(actionId: String, personId: String): ActionContractor?
+    @Query("DELETE FROM action_contractor WHERE action_value_id = :actionId AND person_id = :personId")
+    fun delete(actionId: String, personId: String): Int
+    @Query("UPDATE action_contractor SET position = :position WHERE action_value_id = :actionId AND person_id = :personId")
+    fun setPosition(actionId: String, personId: String, position: Int)
+    @Query("UPDATE action_contractor SET is_default = :isDefault WHERE action_value_id = :actionId AND person_id = :personId")
+    fun setDefault(actionId: String, personId: String, isDefault: Boolean)
+    @Query("UPDATE action_contractor SET is_default = 0 WHERE action_value_id = :actionId") fun clearDefault(actionId: String)
+
+    /** Links whose `is_default` is neither 0 nor 1 (`IC_CONTRACTOR_DEFAULT`). */
+    @Query("SELECT action_value_id || '/' || person_id FROM action_contractor WHERE is_default NOT IN (0, 1) ORDER BY 1")
+    fun badDefault(): List<String>
+}

@@ -106,6 +106,16 @@ ksp {
 
 // Tests that load the confirmed seed read it from the file itself (designs/stage-1-foundation.md 9).
 tasks.withType<Test>().configureEach {
+    // ScreenshotTest runs on request only (designs/stage-4-home-and-theme.md 4.7): `scripts/check --only screenshots`
+    // passes -Psmj.screenshots=<before|after>; a plain run leaves it out so the unit phase has no skipped test.
+    val screenshots = providers.gradleProperty("smj.screenshots").orNull
+    if (screenshots == null) {
+        filter { excludeTestsMatching("*ScreenshotTest") }
+    } else {
+        filter { includeTestsMatching("*ScreenshotTest") }
+        systemProperty("smj.screenshots", screenshots)
+        systemProperty("smj.screenshotsDir", layout.buildDirectory.dir("screenshots/$screenshots").get().asFile.absolutePath)
+    }
     systemProperty("smj.seedFile", file("src/main/assets/seed/lists.json").absolutePath)
     systemProperty("smj.drawingFile", file("src/main/assets/drawing/car-top.json").absolutePath)
     systemProperty("smj.linksFile", file("src/main/assets/drawing/links.json").absolutePath)
@@ -195,6 +205,9 @@ dependencies {
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.serialization.json)
+    // The screen walk and the screenshots run the real screens under Robolectric native graphics (designs/stage-4-home-and-theme.md 4.7).
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 
     androidTestImplementation(project(":testdata"))
     androidTestImplementation(platform(libs.androidx.compose.bom))

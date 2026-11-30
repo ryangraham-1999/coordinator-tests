@@ -263,7 +263,8 @@ class PhotoDataTest {
     fun aFindingWithMoreThan20PhotosIsReportedAlone() = plantedAlone(DataCheck.IC_PHOTO_COUNT) { w ->
         val f = w.fullFinding()
         val template = w.t.db.photoDao().forFinding(f).first()
-        val path = template.relPath.replace(".jpg", " 99.jpg")
+        // The template's own name may already end in a duplicate number (" 2.jpg"); a path has one number at most (4.12). Only a number after the 6-digit time counts as a duplicate number.
+        val path = template.relPath.replace(Regex("""(?<= \d{6})( \d+)?\.jpg$"""), " 99.jpg")
         w.folder.write(path, w.fakeBytes(300))
         w.t.exec(
             "INSERT INTO photo (id, finding_id, position, rel_path, width, height, bytes, quality, reduced, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
