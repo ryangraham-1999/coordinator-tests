@@ -4,6 +4,7 @@ import com.streamlinemyjob.inspect.core.ActionChoice
 import com.streamlinemyjob.inspect.core.Drawing
 import com.streamlinemyjob.inspect.photo.PhotoFolder
 import com.streamlinemyjob.inspect.testdata.PortDot
+import com.streamlinemyjob.inspect.testdata.PortPerson
 import com.streamlinemyjob.inspect.testdata.PortResult
 import com.streamlinemyjob.inspect.testdata.RepositoryPort
 import com.streamlinemyjob.inspect.testdata.Snapshot
@@ -45,10 +46,40 @@ class RepositoryAdapter(private val db: AppDatabase, drawing: Drawing? = null, p
 
     override fun addAreaList(rawName: String): PortResult = port(repository.addAreaList(rawName))
 
+    override fun removeValue(valueId: String): PortResult = port(repository.removeValue(valueId))
+
+    override fun restoreValue(valueId: String): PortResult = port(repository.restoreValue(valueId))
+
     override fun addPhoto(findingId: String, jpeg: ByteArray, width: Int, height: Int, quality: Int, reduced: Boolean): PortResult =
         port(repository.addPhoto(findingId, jpeg, width, height, quality, reduced))
 
     override fun movePhoto(photoId: String, toPosition: Int): PortResult = port(repository.movePhoto(photoId, toPosition))
+
+    private fun PortPerson.fields() = PersonFields(name, jobTitle, does, phone, email, internal)
+
+    override fun addPerson(fields: PortPerson, actionIds: Set<String>, confirmedSameName: Boolean): PortResult =
+        port(repository.addPerson(fields.fields(), actionIds, confirmedSameName))
+
+    override fun editPerson(personId: String, fields: PortPerson, actionIds: Set<String>, confirmedSameName: Boolean): PortResult =
+        when (val r = repository.editPerson(personId, fields.fields(), actionIds, confirmedSameName)) {
+            is Ok -> PortResult.Added(personId)
+            is Refused -> PortResult.Refused(r.code, r.detail)
+        }
+
+    override fun deletePerson(personId: String): PortResult = when (val r = repository.deletePerson(personId)) {
+        is Ok -> PortResult.Added(personId)
+        is Refused -> PortResult.Refused(r.code, r.detail)
+    }
+
+    override fun linkContractor(actionId: String, personId: String): PortResult = port(repository.linkContractor(actionId, personId))
+
+    override fun unlinkContractor(actionId: String, personId: String): PortResult =
+        when (val r = repository.unlinkContractor(actionId, personId)) {
+            is Ok -> PortResult.Added(personId)
+            is Refused -> PortResult.Refused(r.code, r.detail)
+        }
+
+    override fun setDefaultContractor(actionId: String, personId: String): PortResult = port(repository.setDefaultContractor(actionId, personId))
 
     override fun zone(): java.time.ZoneId = clock.zone
 

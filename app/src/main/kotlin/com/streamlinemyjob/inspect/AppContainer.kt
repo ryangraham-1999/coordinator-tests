@@ -68,6 +68,23 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     /** Debug hook (4.12): the tree the folder screen "picks" when set, in place of the system folder picker (null = the real picker). */
     @Volatile var folderPickOverride: (() -> android.net.Uri)? = null
 
+    /**
+     * Debug hook (stage 3 design 4.8, 4.10): when set, the phone book's Call, Text and Email go here instead of to another app
+     * (null = the real [com.streamlinemyjob.inspect.people.AndroidOutside] on the screen's activity).
+     */
+    @Volatile var outsideOverride: com.streamlinemyjob.inspect.people.Outside? = null
+
+    /** What Call, Text and Email use on a screen whose context is [context]. */
+    fun outside(context: Context): com.streamlinemyjob.inspect.people.Outside =
+        outsideOverride ?: com.streamlinemyjob.inspect.people.AndroidOutside(context)
+
+    /**
+     * Debug hooks (stage 3 design 4.7, 4.10): the Uri the CSV file picker / the contact picker "returns" when set, so the tests need not
+     * drive the system pickers (null = the real picker). A hook that returns null stands for a picker that was cancelled.
+     */
+    @Volatile var csvPickOverride: (() -> android.net.Uri?)? = null
+    @Volatile var contactPickOverride: (() -> android.net.Uri?)? = null
+
     @Volatile var galleryPickOverride: (() -> List<android.net.Uri>)? = null
 
     /** Free space in the photo folder's volume, or the hook's figure. */

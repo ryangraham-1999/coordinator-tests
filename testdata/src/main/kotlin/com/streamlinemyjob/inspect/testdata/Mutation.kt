@@ -80,6 +80,114 @@ object Mutation {
         }
     }
 
+    // ---- Stage 3: people and who does what (designs/stage-3-phone-book.md 4.10) ----
+
+    /** The ids of the active ACTION values in the snapshot (not removed, in an ACTION list that is not removed), in list then value order. */
+    private fun activeActions(snap: Snapshot): List<Snapshot.ValueRow> {
+        val lists = snap.lists.filter { it.role == Role.ACTION && !it.removed }.sortedBy { it.position }
+        return lists.flatMap { l -> snap.values.filter { it.listId == l.id && !it.removed }.sortedBy { it.position } }
+    }
+
+    private fun toPort(g: PeopleGenerator.Generated) = PortPerson(g.name, g.jobTitle, g.does, g.phone, g.email, g.internal)
+
+    /**
+     * Adds a generated person through the port. A same-name twin is first asked for unconfirmed and must be refused
+     * `SAME_NAME_UNCONFIRMED`, then confirmed (as stage 1's generator does for the same-area warning). [actionIds] are the links.
+     */
+    fun addPerson(port: RepositoryPort, g: PeopleGenerator.Generated, actionIds: Set<String> = emptySet()): String {
+        val fields = toPort(g)
+        return when (val first = port.addPerson(fields, actionIds, confirmedSameName = false)) {
+            is PortResult.Added -> first.id
+            is PortResult.Refused -> {
+                if (first.code != ExpectedCodes.SAME_NAME_UNCONFIRMED) throw GeneratorError("add person \"${g.name}\": ${first.code} ${first.detail}")
+                expectAdded("add person \"${g.name}\" confirmed", port.addPerson(fields, actionIds, confirmedSameName = true))
+            }
+        }
+    }
+
+    /**
+     * Fills the phone book: [count] generated people, each linked to a random subset of the active actions (possibly none), so that
+     * some actions end up with no one. Written through the port, so every Repository rule runs.
+     */
+    fun people(random: Random, port: RepositoryPort, count: Int, people: PeopleGenerator = PeopleGenerator(random)) {
+        repeat(count) {
+            val actions = activeActions(port.snapshot()).map { it.id }.filter { random.nextInt(4) == 0 }.toSet()
+            addPerson(port, people.next(), actions)
+        }
+    }
+
+    /** One random move's kinds, so a test can see that every kind was made. */
+    enum class PersonMove { ADD, LINK, UNLINK, SET_DEFAULT, EDIT, DELETE, REMOVE_ACTION, RESTORE_ACTION }
+
+    /**
+     * Makes one random move on the phone book and who does what, through the port, and returns which kind it made (or null if the
+     * chosen kind had nothing to act on). A move the Repository refuses with anything but the confirmable same-name warning stops the
+     * run with a [GeneratorError].
+     */
+    fun personMove(random: Random, port: RepositoryPort, people: PeopleGenerator): PersonMove? {
+        val snap = port.snapshot()
+        val actions = activeActions(snap)
+        val removedActions = snap.values.filter { v -> v.removed && snap.lists.any { it.id == v.listId && it.role == Role.ACTION } }
+        val persons = snap.persons.sortedBy { it.id }
+        val move = PersonMove.entries[random.nextInt(PersonMove.entries.size)]
+        when (move) {
+            PersonMove.ADD -> {
+                val ticks = actions.map { it.id }.filter { random.nextInt(3) == 0 }.toSet()
+                addPerson(port, people.next(), ticks)
+            }
+            PersonMove.LINK -> {
+                val open = actions.flatMap { a -> persons.filter { p -> snap.contractors.none { it.actionValueId == a.id && it.personId == p.id } }.map { a to it } }
+                if (open.isEmpty()) return null
+                val (a, p) = open[random.nextInt(open.size)]
+                expectAdded("link ${p.id} to ${a.id}", port.linkContractor(a.id, p.id))
+            }
+            PersonMove.UNLINK -> {
+                // Links to removed actions can be unlinked too.
+                if (snap.contractors.isEmpty()) return null
+                val c = snap.contractors.sortedWith(compareBy({ it.actionValueId }, { it.personId }))[random.nextInt(snap.contractors.size)]
+                expectAdded("unlink ${c.personId} from ${c.actionValueId}", port.unlinkContractor(c.actionValueId, c.personId))
+            }
+            PersonMove.SET_DEFAULT -> {
+                if (snap.contractors.isEmpty()) return null
+                val c = snap.contractors.sortedWith(compareBy({ it.actionValueId }, { it.personId }))[random.nextInt(snap.contractors.size)]
+                expectAdded("set default ${c.personId} on ${c.actionValueId}", port.setDefaultContractor(c.actionValueId, c.personId))
+            }
+            PersonMove.EDIT -> {
+                if (persons.isEmpty()) return null
+                val p = persons[random.nextInt(persons.size)]
+                val g = people.next()
+                val ticks = actions.map { it.id }.filter { random.nextInt(2) == 0 }.toSet()
+                val fields = toPort(g)
+                val first = port.editPerson(p.id, fields, ticks, confirmedSameName = false)
+                when {
+                    first is PortResult.Added -> Unit
+                    first is PortResult.Refused && first.code == ExpectedCodes.SAME_NAME_UNCONFIRMED ->
+                        expectAdded("edit ${p.id} confirmed", port.editPerson(p.id, fields, ticks, confirmedSameName = true))
+                    else -> throw GeneratorError("edit person ${p.id}: expected Added, got $first")
+                }
+            }
+            PersonMove.DELETE -> {
+                if (persons.isEmpty()) return null
+                val p = persons[random.nextInt(persons.size)]
+                expectAdded("delete ${p.id}", port.deletePerson(p.id))
+            }
+            PersonMove.REMOVE_ACTION -> {
+                if (actions.isEmpty()) return null
+                // Half the time one that has links.
+                val withLinks = actions.filter { a -> snap.contractors.any { it.actionValueId == a.id } }
+                val pool = if (withLinks.isNotEmpty() && random.nextBoolean()) withLinks else actions
+                val a = pool[random.nextInt(pool.size)]
+                expectAdded("remove action ${a.id}", port.removeValue(a.id))
+            }
+            PersonMove.RESTORE_ACTION -> {
+                if (removedActions.isEmpty()) return null
+                val a = removedActions.sortedBy { it.id }[random.nextInt(removedActions.size)]
+                expectAdded("restore action ${a.id}", port.restoreValue(a.id))
+            }
+        }
+        return move
+    }
+
     private fun expectAdded(what: String, r: PortResult): String = when (r) {
         is PortResult.Added -> r.id
         is PortResult.Refused -> throw GeneratorError("$what: expected Added, got Refused(${r.code} ${r.detail})")
