@@ -9,8 +9,10 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="${appName}"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Coordinator">
         <activity
             android:name=".MainActivity"
             android:exported="true">

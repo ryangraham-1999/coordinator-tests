@@ -152,7 +152,8 @@ class FindingScreensTest {
             assertFalse("not chosen yet", saved.single { it.areaValueId == area2.valueId }.noAction)
             assertEquals(setOf(area1.valueId, area2.valueId), saved.map { it.areaValueId }.toSet())
             assertTrue(saved.all { it.damageValueId == damage.valueId })
-            for (f in saved) compose.waitForTag("finding-row:${f.id}")
+            // The list is lazy and the drawing sits above it, so a later row may be off screen: scroll to it.
+            for (f in saved) DrawingTestSupport.scrollToTag(compose, "finding-row:${f.id}")
         }
     }
 

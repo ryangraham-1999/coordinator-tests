@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Start-up colours (designs/stage-4-home-and-theme.md 4.3, 4.4): the splash background (the app's light surface) and the launcher icon's blue. -->
+<resources>
+    <color name="splash_background">#FAFAFA</color>
+    <color name="ic_launcher_background">#1565C0</color>
+</resources>

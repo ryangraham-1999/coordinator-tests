@@ -209,6 +209,9 @@ class PhotoDataTest {
     private fun World.fullFinding(): String =
         t.db.photoDao().all().groupBy { it.findingId }.entries.first { it.value.size == Photos.MAX_PER_FINDING }.key
 
+    /** A path like [templatePath] with the duplicate number 99 (a path has one number at most, 4.12). */
+    private fun twentyFirstPath(templatePath: String) = templatePath.replace(Regex("""(?<= \d{6})( \d+)?\.jpg$"""), " 99.jpg")
+
     private fun World.fakeBytes(n: Int) = ByteArray(n).also { it[0] = 0xFF.toByte(); it[1] = 0xD8.toByte() }
 
     /** Each photo code has a planted-fault test in this class (listed here by hand, so a new code without one fails). */
@@ -259,11 +262,24 @@ class PhotoDataTest {
         w.t.exec("UPDATE photo SET position = position + 1000 WHERE id = ?", w.anyPhoto().id)
     }
 
+    /** The planted 21st photo's path is of 4.12's form whether or not the template's own name carries a duplicate number. */
+    @Test
+    fun theTwentyFirstPhotosPathIsOfTheFormForEveryTemplateName() {
+        val plain = "AB12/AB12 2026-11-27 Roof 101530.jpg"
+        val numbered = "AB12/AB12 2026-11-27 Roof 101530 2.jpg"
+        val digitsInArea = "AB12/AB12 2026-11-27 Door 123456 101530 7.jpg"
+        for (template in listOf(plain, numbered, digitsInArea)) {
+            assertTrue(template, com.streamlinemyjob.inspect.core.Photos.isRelPathForm(template))
+            assertTrue(template, com.streamlinemyjob.inspect.core.Photos.isRelPathForm(twentyFirstPath(template)))
+        }
+    }
+
     @Test
     fun aFindingWithMoreThan20PhotosIsReportedAlone() = plantedAlone(DataCheck.IC_PHOTO_COUNT) { w ->
         val f = w.fullFinding()
         val template = w.t.db.photoDao().forFinding(f).first()
-        val path = template.relPath.replace(".jpg", " 99.jpg")
+        // The template's own name may already end in a duplicate number (" 2.jpg"); a path has one number at most (4.12). Only a number after the 6-digit time counts as a duplicate number.
+        val path = template.relPath.replace(Regex("""(?<= \d{6})( \d+)?\.jpg$"""), " 99.jpg")
         w.folder.write(path, w.fakeBytes(300))
         w.t.exec(
             "INSERT INTO photo (id, finding_id, position, rel_path, width, height, bytes, quality, reduced, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

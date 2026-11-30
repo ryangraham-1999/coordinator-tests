@@ -12,7 +12,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +34,7 @@ import java.time.LocalDate
 /** One row of the Vehicles screen: the reg display and the latest inspection date, if any. */
 data class VehicleRowItem(val id: String, val regDisplay: String, val latest: LocalDate?)
 
-/** Vehicles (the start screen, 4.16): search (4.8), rows, "New vehicle", "Add <REG>" from the search. */
+/** Vehicles (opened from the home menu's Cars button, stage 4 design 4.6): search (4.8), rows, "New vehicle", "Add <REG>" from the search. */
 class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
     var query by mutableStateOf("")
         private set
@@ -44,6 +43,10 @@ class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
 
     /** The reg display to offer as "Add <REG>": set when the search has no match and is a valid reg. */
     var addFromSearch by mutableStateOf<String?>(null)
+        private set
+
+    /** The query whose results [rows] and [addFromSearch] are; the home menu says "No car matches." only when it equals [query]. */
+    var settledQuery by mutableStateOf<String?>(null)
         private set
 
     private var loading: Job? = null
@@ -66,6 +69,7 @@ class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
             rows = found
             val reg = Reg.check(q)
             addFromSearch = if (found.isEmpty() && q.isNotBlank() && reg is Reg.Ok) reg.display else null
+            settledQuery = q
         }
     }
 
@@ -79,15 +83,10 @@ class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVehicle: () -> Unit, openSettings: () -> Unit) {
+fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVehicle: () -> Unit) {
     val vm: VehiclesViewModel = viewModel { VehiclesViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
-    ScreenFrame(
-        title = "Vehicles",
-        actions = {
-            TextButton(onClick = openSettings, modifier = Modifier.testTag("open-settings")) { Text("Settings") }
-        },
-    ) {
+    ScreenFrame(title = "Vehicles") {
         OutlinedTextField(
             value = vm.query,
             onValueChange = vm::search,

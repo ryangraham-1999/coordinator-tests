@@ -96,7 +96,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
@@ -143,6 +143,25 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                     Column {
                         Text("Car drawing", style = MaterialTheme.typography.titleMedium)
                         Text("Which area each part of the car picks", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                HorizontalDivider()
+            }
+            item(key = "who-does-what") {
+                Row(Modifier.fillMaxWidth().clickable { openWhoDoesWhat() }.padding(vertical = 12.dp).testTag("open-who-does-what")) {
+                    Column {
+                        Text("Who does what", style = MaterialTheme.typography.titleMedium)
+                        Text("Which people do each job", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                HorizontalDivider()
+            }
+            // Last, so the rows above stay where stage 1-3 tests find them; S4.8's T8 moves it to the "Look" section.
+            item(key = "theme") {
+                Row(Modifier.fillMaxWidth().clickable { openTheme() }.padding(vertical = 12.dp).testTag("open-theme")) {
+                    Column {
+                        Text("Theme", style = MaterialTheme.typography.titleMedium)
+                        Text("Logo, company name, colours, light or dark", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 HorizontalDivider()
