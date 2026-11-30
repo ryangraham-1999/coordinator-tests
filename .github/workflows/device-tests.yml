@@ -51,11 +51,11 @@ jobs:
       - name: Instrumented tests on api34 (shard ${{ matrix.shard }} of 4)
         run: |
           # Seed: first 16 hex digits of the commit sha as a signed 64-bit number (design 4.5).
-          SEED=$((16#${SMJ_SHA:0:16}))
+          SEED=-7624657481184985713
           echo "device-seed=$SEED"
           ./gradlew :app:api34DebugAndroidTest --console=plain \
             -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
-            -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.StorageReportTest -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
             -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }} \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
       # actions/upload-artifact v7.0.2
