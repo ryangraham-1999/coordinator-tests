@@ -259,13 +259,13 @@ class GalleryTest {
         }
     }
 
+    /** S4.8b: the button needs only the area; the finding is saved with no damage type yet and the photos are stamped without one. */
     @Test
-    fun onANewFindingTheButtonWaitsForAreaAndDamageThenSavesTheFindingAndAddsThePhotos() = both("new") { random ->
+    fun onANewFindingTheButtonWaitsForTheAreaOnlyThenSavesTheFindingAndAddsThePhotos() = both("new") { random ->
         val repository = container.repository()
         val vehicle = (repository.addVehicle(RegGenerator(random).next().typed) as Ok).value
         val inspection = (repository.addInspection(vehicle, "27/11/2026", "${random.nextInt(200_000)}") as Ok).value
         val area = repository.offeredValues(Role.AREA).pick(random)
-        val damage = repository.offeredValues(Role.DAMAGE).pick(random)
         TestHooks.useGalleryPicks(listOf(serve("n1.jpg", ImageGenerator.smooth(1280, 960, random.asKotlinRandom())), serve("n2.jpg", ImageGenerator.smooth(640, 480, random.asKotlinRandom()))))
         launch().use {
             compose.click("vehicle-row:$vehicle")
@@ -275,9 +275,7 @@ class GalleryTest {
             compose.onNodeWithTag("photo-gallery").assertIsNotEnabled()
             compose.activate("area-list-tab:${area.listId}")
             compose.activate("value:${area.valueId}")
-            compose.onNodeWithTag("photo-gallery").assertIsNotEnabled() // the damage is still not picked
-            compose.activate("value:${damage.valueId}")
-            compose.onNodeWithTag("photo-gallery").assertIsEnabled()
+            compose.onNodeWithTag("photo-gallery").assertIsEnabled() // the damage type is not needed for photos
             assertEquals(0, repository.findingsForInspection(inspection).size)
             compose.activate("photo-gallery")
             // The finding is saved first, the editor is now its edit screen (Delete is there), and the photos are added.
@@ -285,7 +283,12 @@ class GalleryTest {
             compose.waitUntilText("photo-count", "2 photos")
             val finding = repository.findingsForInspection(inspection).single()
             assertEquals(area.valueId, finding.areaValueId)
+            assertEquals(null, finding.damageValueId)
             assertEquals(2, repository.photoCount(finding.id))
+            repository.photosForFinding(finding.id).forEach {
+                assertEquals(null, it.stampDamageId)
+                assertTrue("where the stamp ends is kept", it.stampEndPx != null && it.stampFontPx != null)
+            }
         }
     }
 

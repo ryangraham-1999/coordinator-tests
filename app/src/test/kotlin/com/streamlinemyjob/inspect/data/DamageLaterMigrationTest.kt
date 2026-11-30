@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.streamlinemyjob.inspect.core.ActionChoice
 import com.streamlinemyjob.inspect.photo.DirPhotoFolder
 import com.streamlinemyjob.inspect.testdata.DataGenerator
+import com.streamlinemyjob.inspect.testdata.Mutation
 import com.streamlinemyjob.inspect.testdata.SeedGenerator
 import com.streamlinemyjob.inspect.testdata.Snapshot
 import org.junit.After
@@ -52,7 +53,9 @@ class DamageLaterMigrationTest {
         val folder = DirPhotoFolder(dir)
         TestDb(seedText, folder = folder).use { t ->
             val start = Instant.now().truncatedTo(ChronoUnit.MILLIS)
-            DataGenerator.generate(random, RepositoryAdapter(t.db, t.drawing, folder), findings = FINDINGS, start = start, drawing = t.drawing, photos = true)
+            val port = RepositoryAdapter(t.db, t.drawing, folder)
+            if (seedText != ConfirmedSeed.text) Mutation.relink(random, port)
+            DataGenerator.generate(random, port, findings = FINDINGS, start = start, drawing = t.drawing, photos = true)
             return t.snapshot().copy(photoFiles = emptyMap())
         }
     }

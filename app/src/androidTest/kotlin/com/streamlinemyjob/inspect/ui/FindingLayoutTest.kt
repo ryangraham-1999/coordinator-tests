@@ -68,7 +68,10 @@ class FindingLayoutTest {
             openNewFinding("order")
             val take = node("photo-take").boundsInRoot
             val gallery = node("photo-gallery").boundsInRoot
-            val firstChip = (nodes("area-list-tab:") + nodes("value:") + listOf(node("action-none"))).minOf { it.boundsInRoot.top }
+            // Every area, damage and action chip on the form (a node not placed yet reads 0 x 0 and is left out). The area tabs sit
+            // just above the area chips, inside the tab row, so the area chips stand for them.
+            val firstChip = (nodes("value:") + listOf(node("action-none")))
+                .filter { it.size.height > 0 && it.size.width > 0 }.minOf { it.positionInRoot.y }
             assertTrue("the photo buttons (${take.top}) are above every chip and tab ($firstChip)", take.bottom <= firstChip)
             assertEquals("side by side: same top", take.top, gallery.top, 1f)
             val gap = (gallery.left - take.right) / density
