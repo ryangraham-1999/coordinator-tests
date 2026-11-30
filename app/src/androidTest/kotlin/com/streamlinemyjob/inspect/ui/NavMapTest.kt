@@ -247,7 +247,11 @@ class NavMapTest {
         when (which) {
             "home icon" -> compose.click("nav-home")
             "back arrow" -> compose.click("nav-back")
-            else -> back(scenario)
+            else -> {
+                // The Back handler follows the screen's state after the next recomposition: let the change just made settle first.
+                compose.waitForIdle()
+                back(scenario)
+            }
         }
     }
 

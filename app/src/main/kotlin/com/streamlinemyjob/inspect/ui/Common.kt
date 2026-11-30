@@ -79,7 +79,8 @@ fun ScreenFrame(
     var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
     val guarded = { go: () -> Unit -> if (guard?.changed?.invoke() == true) asking = go else go() }
     // The phone's Back is the back arrow's twin: handled here only while there is something to lose; otherwise the navigation host takes it.
-    BackHandler(enabled = guard?.changed?.invoke() == true) { guarded(back) }
+    // Registered only while there is something to lose, so it is the newest handler then and runs before the navigation host's.
+    if (guard?.changed?.invoke() == true) BackHandler(enabled = true) { guarded(back) }
     var menuOpen by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
