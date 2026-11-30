@@ -79,12 +79,13 @@ class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVehicle: () -> Unit, openSettings: () -> Unit) {
+fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVehicle: () -> Unit, openSettings: () -> Unit, openPeople: () -> Unit) {
     val vm: VehiclesViewModel = viewModel { VehiclesViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(
         title = "Vehicles",
         actions = {
+            TextButton(onClick = openPeople, modifier = Modifier.testTag("open-people")) { Text("Phone book") }
             TextButton(onClick = openSettings, modifier = Modifier.testTag("open-settings")) { Text("Settings") }
         },
     ) {

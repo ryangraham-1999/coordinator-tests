@@ -26,13 +26,15 @@ class Check(
     val lastPass = File(checkDir, "last-pass.txt")
     val timings = File(checkDir, "timings.txt")
 
-    data class Options(val fast: Boolean, val only: List<Phase>?, val device: String?, val seed: Long?)
+    data class Options(val fast: Boolean, val only: List<Phase>?, val device: String?, val seed: Long?, val shots: String = "before")
 
     class BadArguments(message: String) : Exception(message)
 
     companion object {
-        const val USAGE = "scripts/check [--fast] [--only <phase>[,<phase>...]] [--device gmd|actions] [--seed <long>]"
+        const val USAGE = "scripts/check [--fast] [--only <phase>[,<phase>...]] [--device gmd|actions] [--seed <long>] [--shots before|after]"
         val DEVICE_MODES = listOf("gmd", "actions")
+        /** The screenshot sets the screenshots phase can write (stage 4 design 4.7): `build/screenshots/<set>/`. */
+        val SHOT_SETS = listOf("before", "after")
         /** The seed phase's result lines start with one of these: the seed's, the drawing's or the link file's codes (4.5, C19). */
         val SEED_CODE_PREFIXES = listOf("SEED_", "DRAWING_", "LINKS_")
         /** Modules whose JUnit reports the unit phase reads, and the ones where a skipped test fails the phase (4.5). */
@@ -48,6 +50,7 @@ class Check(
             var only: List<Phase>? = null
             var device: String? = null
             var seed: Long? = null
+            var shots = "before"
             var i = 0
             fun value(flag: String): String = args.getOrNull(++i) ?: throw BadArguments("$flag needs a value")
             while (i < args.size) {
@@ -56,11 +59,12 @@ class Check(
                     "--only" -> only = value(a).split(',').map { id -> Phase.byId(id.trim()) ?: throw BadArguments("unknown phase '$id'") }.distinct()
                     "--device" -> device = value(a).also { if (it !in DEVICE_MODES) throw BadArguments("--device must be gmd or actions") }
                     "--seed" -> seed = value(a).toLongOrNull() ?: throw BadArguments("--seed needs a whole number")
+                    "--shots" -> shots = value(a).also { if (it !in SHOT_SETS) throw BadArguments("--shots must be before or after") }
                     else -> throw BadArguments("unknown argument '$a'")
                 }
                 i++
             }
-            return Options(fast, only, device, seed)
+            return Options(fast, only, device, seed, shots)
         }
     }
 
@@ -76,7 +80,7 @@ class Check(
         }
         val mode = deviceMode(options)
         val seed = options.seed ?: start
-        val selected: Set<Phase> = options.only?.flatMap { it.withPrerequisites() }?.toSet() ?: Phase.entries.toSet()
+        val selected: Set<Phase> = options.only?.flatMap { it.withPrerequisites() }?.toSet() ?: Phase.DEFAULT
         if (Phase.UNIT in selected) timings.delete()
 
         val results = LinkedHashMap<Phase, PhaseResult>()
@@ -103,6 +107,7 @@ class Check(
                             r
                         } else gmd(seed)
                         Phase.DOCS -> PhaseResult.of(DocsRules.check(root))
+                        Phase.SCREENSHOTS -> screenshots(options.shots, seed)
                     }
                 }
             }
@@ -176,6 +181,24 @@ class Check(
             exit != 0 && lines.isEmpty() -> PhaseResult(Status.FAIL, failures = listOf("SEED_NOT_RUN see build/check/seed.log") + gradleFailure("seed"))
             else -> PhaseResult(Status.FAIL, failures = listOf("SEED_NOT_RUN unexpected result in ${result.path}; see build/check/seed.log"))
         }
+    }
+
+    /**
+     * The screenshots phase (stage 4 design 4.7): `ScreenshotTest` walks every route in light and dark and writes
+     * `app/build/screenshots/<set>/`. A route Robolectric cannot render is listed in that folder's `NOT-RENDERED.txt`, not hidden.
+     */
+    private fun screenshots(set: String, seed: Long): PhaseResult {
+        val dir = File(root, "app/build/screenshots/$set")
+        dir.deleteRecursively()
+        File(root, "app/build/test-results").deleteRecursively()
+        freshLog("screenshots")
+        val exit = gradle.run("screenshots", listOf(":app:testDebugUnitTest", "--tests", "*ScreenshotTest", "-Psmj.screenshots=$set") + seedArgs(seed))
+        val pictures = dir.listFiles { f -> f.extension == "png" }?.size ?: 0
+        val notRendered = File(dir, "NOT-RENDERED.txt").takeIf { it.isFile }?.readLines()?.count { it.isNotBlank() && it != "none" } ?: 0
+        if (exit != 0 || pictures == 0) {
+            return PhaseResult(Status.FAIL, failures = listOf("SCREENSHOTS none or not all written ($pictures pictures)") + gradleFailure("screenshots"))
+        }
+        return PhaseResult(Status.PASS, "$set $pictures pictures, $notRendered not rendered")
     }
 
     private fun seedArgs(seed: Long) = listOf("-Psmj.seed=$seed", "-Psmj.checkDir=${checkDir.absolutePath}")
