@@ -311,7 +311,7 @@ class PhotoAttachTest {
             assertEquals(1, repository.photoCount(finding.id))
             compose.click("camera-done")
             // The editor is now that finding's edit screen (Delete is there, the strip has the photo).
-            compose.waitForTag("finding-delete")
+            compose.waitForTag("top-more")
             compose.waitForTag("photo:${repository.photosForFinding(finding.id).single().id}")
         }
     }

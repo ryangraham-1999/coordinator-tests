@@ -136,6 +136,12 @@ object ScreenTestSupport {
         }
     }
 
+    /** Opens the "More" menu (`top-more`) unless its item [item] is already showing (stage 4: Delete moved into it, T3), and waits for the item. */
+    fun ComposeTestRule.openMore(item: String) {
+        if (onAllNodes(androidx.compose.ui.test.hasTestTag(item)).fetchSemanticsNodes().isEmpty()) click("top-more")
+        waitForTag(item)
+    }
+
     fun ComposeTestRule.waitForNoTag(tag: String) {
         waitLabelled("tag $tag to go") { onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isEmpty() }
     }

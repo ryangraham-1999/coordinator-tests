@@ -310,8 +310,10 @@ class SettingsScreensTest {
         val action = repository.offeredValues(Role.ACTION).let { if (it.isEmpty()) null else it.pick(random) }
         launch().use { scenario ->
             compose.openFromHome("settings")
+            compose.scrollTo("settings-scroll", "area-list-add")
+            compose.activate("area-list-add") // opens the name box (T8)
             compose.typeInto("area-list-add-input", listName)
-            compose.activate("area-list-add")
+            compose.activate("area-list-add-save")
             compose.waitForData { s -> s.lists.any { it.name == listName } }
             val list = snapshot().lists.single { it.name == listName }
             assertEquals(Role.AREA, list.role)

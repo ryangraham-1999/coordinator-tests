@@ -78,7 +78,7 @@ class WhoDoesWhatTest {
 
     private fun openWhoDoesWhat() {
         compose.openFromHome("settings")
-        compose.click("open-who-does-what")
+        compose.scrollListTo("settings-scroll", "open-who-does-what"); compose.click("open-who-does-what")
         compose.waitForTag("who-does-what-list")
     }
 
@@ -154,7 +154,7 @@ class WhoDoesWhatTest {
      * then comes back to the Who does what screen. Active actions only are on the form; a removed one is "(removed)" on the person screen.
      */
     private fun personAndFormAgree(scenario: ActivityScenario<MainActivity>, actions: List<Action>, personId: String) {
-        back(scenario); compose.waitForTag("open-who-does-what")
+        back(scenario); compose.scrollListTo("settings-scroll", "open-who-does-what")
         back(scenario); compose.waitForTag("home-tile:people")
         compose.openFromHome("people")
         compose.waitForTag("person-new")
@@ -308,8 +308,8 @@ class WhoDoesWhatTest {
             // Removing the action: it moves under "Removed actions" with its people and default, with no "Add person".
             val noOneBefore = repo().actionsWithNoContractor().size
             repo().removeValue(c.id)
-            back(scenario); compose.waitForTag("open-who-does-what")
-            compose.click("open-who-does-what")
+            back(scenario); compose.scrollListTo("settings-scroll", "open-who-does-what")
+            compose.scrollListTo("settings-scroll", "open-who-does-what"); compose.click("open-who-does-what")
             // The list is lazy: scroll to the heading, and then to the card under it.
             compose.scrollListTo("who-does-what-list", "removed-actions")
             compose.waitForTag("removed-actions")
@@ -330,8 +330,8 @@ class WhoDoesWhatTest {
 
             // Restoring the action brings it back as an active card with its people and default, and "Add person" is back.
             repo().restoreValue(c.id)
-            back(scenario); compose.waitForTag("open-who-does-what")
-            compose.click("open-who-does-what")
+            back(scenario); compose.scrollListTo("settings-scroll", "open-who-does-what")
+            compose.scrollListTo("settings-scroll", "open-who-does-what"); compose.click("open-who-does-what")
             compose.waitForTag("who-does-what-list")
             assertEquals(listOf(p0), links(c.id).map { it.person.id })
             screenAgrees(acts, people)

@@ -2,17 +2,18 @@ package com.streamlinemyjob.inspect.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
+import com.streamlinemyjob.inspect.ui.theme.AppIcons
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -130,17 +131,7 @@ fun ListEditorScreen(container: AppContainer, listId: String) {
             }
         }
         ErrorText(vm.error)
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            OutlinedTextField(
-                value = vm.newValue,
-                onValueChange = vm::typeNewValue,
-                label = { Text("New value") },
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("value-add-input"),
-            )
-            Button(onClick = vm::addValue, modifier = Modifier.padding(start = 8.dp).testTag("value-add")) { Text("Add") }
-        }
-        LazyColumn(Modifier.fillMaxWidth().testTag("list-scroll")) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("list-scroll")) {
             itemsIndexed(detail.active) { index, value ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("value-row:${value.id}")) {
                     Text(value.name, style = MaterialTheme.typography.titleMedium)
@@ -153,20 +144,19 @@ fun ListEditorScreen(container: AppContainer, listId: String) {
                         )
                     }
                     Row {
-                        TextButton(onClick = { vm.rename(value.id, value.name) }, modifier = Modifier.testTag("value-rename:${value.id}")) {
-                            Text(if (vm.renaming == value.id) "Save name" else "Rename")
-                        }
-                        TextButton(
-                            onClick = { vm.move(value.id, Direction.UP) },
-                            enabled = index > 0,
-                            modifier = Modifier.testTag("value-up:${value.id}"),
-                        ) { Text("Up") }
-                        TextButton(
-                            onClick = { vm.move(value.id, Direction.DOWN) },
-                            enabled = index < detail.active.lastIndex,
-                            modifier = Modifier.testTag("value-down:${value.id}"),
-                        ) { Text("Down") }
-                        TextButton(onClick = { vm.remove(value.id) }, modifier = Modifier.testTag("value-remove:${value.id}")) { Text("Remove") }
+                        IconAction(
+                            AppIcons.Edit, if (vm.renaming == value.id) "Save name" else "Rename",
+                            onClick = { vm.rename(value.id, value.name) }, modifier = Modifier.testTag("value-rename:${value.id}"),
+                        )
+                        IconAction(
+                            AppIcons.Up, "Move up", onClick = { vm.move(value.id, Direction.UP) },
+                            enabled = index > 0, modifier = Modifier.testTag("value-up:${value.id}"),
+                        )
+                        IconAction(
+                            AppIcons.Down, "Move down", onClick = { vm.move(value.id, Direction.DOWN) },
+                            enabled = index < detail.active.lastIndex, modifier = Modifier.testTag("value-down:${value.id}"),
+                        )
+                        IconAction(AppIcons.Delete, "Remove", onClick = { vm.remove(value.id) }, modifier = Modifier.testTag("value-remove:${value.id}"))
                     }
                     HorizontalDivider()
                 }
@@ -182,6 +172,17 @@ fun ListEditorScreen(container: AppContainer, listId: String) {
                     }
                 }
             }
+        }
+        // The "New value" box and Add sit at the bottom (T9), under the list.
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = vm.newValue,
+                onValueChange = vm::typeNewValue,
+                label = { Text("New value") },
+                singleLine = true,
+                modifier = Modifier.weight(1f).testTag("value-add-input"),
+            )
+            Button(onClick = vm::addValue, modifier = Modifier.heightIn(min = 48.dp).padding(start = 8.dp).testTag("value-add")) { Text("Add") }
         }
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,9 +124,7 @@ fun PhotoViewerScreen(container: AppContainer, photoId: String, done: () -> Unit
     val current = vm.photos.getOrNull(pager.currentPage)
     ScreenFrame(
         title = "Photo",
-        actions = {
-            TextButton(onClick = vm::askDelete, enabled = current != null, modifier = Modifier.testTag("photo-delete")) { Text("Delete") }
-        },
+        menu = if (current != null) listOf(MenuItem("photo-delete", "Delete", destructive = true, onClick = vm::askDelete)) else emptyList(),
     ) {
         ErrorText(vm.error)
         if (vm.loaded && vm.photos.isNotEmpty()) {

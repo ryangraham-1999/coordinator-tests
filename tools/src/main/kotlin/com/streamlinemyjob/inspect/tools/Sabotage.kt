@@ -42,6 +42,8 @@ class Sabotage(
         const val DEFAULT_ANCHOR = "// selftest anchor: clear the old default"
         const val THEME_COLOURS = "core/src/main/kotlin/com/streamlinemyjob/inspect/core/ThemeColours.kt"
         const val INK_ANCHOR = "// selftest anchor: step the lightness"
+        const val NAV = "app/src/main/kotlin/com/streamlinemyjob/inspect/ui/Nav.kt"
+        const val WALK_ANCHOR = "// selftest anchor: an extra route"
         const val CORE_TEST_DIR = "core/src/test/kotlin/com/streamlinemyjob/inspect/core"
         const val SABOTAGE_CLASS = "SelfTestSabotage"
         const val INTERNET = """<uses-permission android:name="android.permission.INTERNET"/>"""
@@ -52,7 +54,7 @@ class Sabotage(
         private val ID_FIELD = Regex("\"id\"\\s*:\\s*\"([^\"\\\\]*)\"")
         private val REGION_FIELD = Regex("(\"region\"\\s*:\\s*\")[^\"\\\\]*")
 
-        /** The sabotages added so far (S1.6, S1.7, S1.26, S1.14, S2.7, S3.4, S4.4), in the order 4.6's table lists them. */
+        /** The sabotages added so far (S1.6, S1.7, S1.26, S1.14, S2.7, S3.4, S4.4, S4.7), in the order 4.6's table lists them. */
         val ALL: List<Sabotage> = listOf(
             Sabotage("failing-test", listOf("unit"), "unit", "UNIT", mentions = SABOTAGE_CLASS) { root ->
                 val dir = File(root, CORE_TEST_DIR)
@@ -104,6 +106,10 @@ class Sabotage(
             Sabotage("theme-ink", listOf("unit"), "unit", "UNIT", mentions = "ThemeColoursTest") { root ->
                 edit(File(root, THEME_COLOURS)) { text -> withoutLineAfter(text, INK_ANCHOR) }
             },
+            // Stage 4 design 6: the walk guards new routes: a route the walk does not know is added to the graph.
+            Sabotage("walk-route", listOf("unit"), "unit", "UNIT", mentions = "LookWalkTest") { root ->
+                edit(File(root, NAV)) { text -> withLineReplaced(text, WALK_ANCHOR, "composable(\"selftest-extra\") {}") }
+            },
         )
 
         /**
@@ -129,6 +135,15 @@ class Sabotage(
             val lines = text.lines()
             if (lines.none { it.trim() == line }) return null
             return lines.filter { it.trim() != line }.joinToString("\n")
+        }
+
+        /** [text] with the line that is exactly [anchor] (trimmed) replaced by [line], at the anchor's indentation. Null (no anchor) if there is none. */
+        internal fun withLineReplaced(text: String, anchor: String, line: String): String? {
+            val lines = text.lines()
+            val at = lines.indexOfFirst { it.trim() == anchor }
+            if (at < 0) return null
+            val indent = lines[at].takeWhile { it == ' ' || it == '\t' }
+            return (lines.take(at) + (indent + line) + lines.drop(at + 1)).joinToString("\n")
         }
 
         /** [text] without the line right after the line that is exactly [anchor] (trimmed). Null (no anchor, or nothing after it) if there is none. */

@@ -281,7 +281,7 @@ class GalleryTest {
             assertEquals(0, repository.findingsForInspection(inspection).size)
             compose.activate("photo-gallery")
             // The finding is saved first, the editor is now its edit screen (Delete is there), and the photos are added.
-            compose.waitForTag("finding-delete")
+            compose.waitForTag("top-more")
             compose.waitUntilText("photo-count", "2 photos")
             val finding = repository.findingsForInspection(inspection).single()
             assertEquals(area.valueId, finding.areaValueId)

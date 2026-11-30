@@ -31,6 +31,7 @@ import com.streamlinemyjob.inspect.testdata.ImageGenerator
 import com.streamlinemyjob.inspect.testdata.Mutation
 import com.streamlinemyjob.inspect.testdata.RegGenerator
 import com.streamlinemyjob.inspect.testdata.SeedGenerator
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openMore
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.container
@@ -138,14 +139,14 @@ class PhotoViewerTest {
             compose.waitUntilText("photo-position", "2 of 4")
 
             // Cancel deletes nothing.
-            compose.activate("photo-delete")
+            compose.openMore("photo-delete"); compose.activate("photo-delete")
             compose.waitForTag("confirm")
             compose.click("cancel")
             compose.waitForNoTag("confirm")
             assertEquals(4, container.repository().photoCount(ids.finding))
 
             // Delete the second photo: its row and file go, the rest are renumbered, the viewer shows the one that followed it.
-            compose.activate("photo-delete")
+            compose.openMore("photo-delete"); compose.activate("photo-delete")
             compose.click("confirm")
             compose.waitLabelled("the row to go") { container.repository().photoCount(ids.finding) == 3 }
             var rest = container.repository().photosForFinding(ids.finding)
@@ -157,11 +158,11 @@ class PhotoViewerTest {
             compose.waitUntilText("photo-position", "2 of 3")
 
             // Delete again, then the last page: the viewer steps back to the one before it.
-            compose.activate("photo-delete"); compose.click("confirm")
+            compose.openMore("photo-delete"); compose.activate("photo-delete"); compose.click("confirm")
             compose.waitLabelled("the second row to go") { container.repository().photoCount(ids.finding) == 2 }
             compose.waitForTag("photo-page:${all[3].id}")
             compose.waitUntilText("photo-position", "2 of 2")
-            compose.activate("photo-delete"); compose.click("confirm")
+            compose.openMore("photo-delete"); compose.activate("photo-delete"); compose.click("confirm")
             compose.waitLabelled("the third row to go") { container.repository().photoCount(ids.finding) == 1 }
             compose.waitForTag("photo-page:${all[0].id}")
             compose.waitUntilText("photo-position", "1 of 1")
@@ -169,7 +170,7 @@ class PhotoViewerTest {
             assertEquals(listOf(0), rest.map { it.position })
 
             // Deleting the only photo goes back to the finding.
-            compose.activate("photo-delete"); compose.click("confirm")
+            compose.openMore("photo-delete"); compose.activate("photo-delete"); compose.click("confirm")
             compose.waitForTag("photo-take")
             assertEquals(0, container.repository().photoCount(ids.finding))
             assertEquals(0, count("photo-viewer"))
@@ -216,7 +217,7 @@ class PhotoViewerTest {
             compose.waitUntilText("photo-position", "2 of 3")
             compose.waitForTag("photo-viewer-missing")
             // Delete is still offered, and removes the row (there is no file to remove).
-            compose.activate("photo-delete"); compose.click("confirm")
+            compose.openMore("photo-delete"); compose.activate("photo-delete"); compose.click("confirm")
             compose.waitLabelled("the row to go") { container.repository().photoCount(ids.finding) == 2 }
             assertEquals(listOf(all[0].id, all[2].id), container.repository().photosForFinding(ids.finding).map { it.id })
             assertEquals(listOf(0, 1), container.repository().photosForFinding(ids.finding).map { it.position })
@@ -278,20 +279,20 @@ class PhotoViewerTest {
             launch().use { scenario ->
                 // The vehicle's dialog.
                 compose.click("vehicle-row:$vehicle")
-                compose.click("vehicle-delete")
+                compose.openMore("vehicle-delete"); compose.click("vehicle-delete")
                 compose.assertDeleteText(vehicleText(inspectionIds.size, everyFinding.size, photos))
                 // One inspection's dialog (the first), then one finding's (the first of it).
                 val inspection = inspectionIds.first()
                 val inspectionFindings = findingsOf.getValue(inspection)
                 compose.click("inspection-row:$inspection")
-                compose.click("inspection-delete")
+                compose.openMore("inspection-delete"); compose.click("inspection-delete")
                 compose.assertDeleteText(inspectionText(inspectionFindings.size, inspectionFindings.sumOf { photosOf.getValue(it) }))
                 val finding = inspectionFindings.first()
                 // The list is lazy (the drawing is its first item): scroll to the row first.
                 compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasTestTag("finding-row:$finding"))
                 compose.click("finding-row:$finding")
                 compose.waitForTag("photo-take")
-                compose.click("finding-delete")
+                compose.openMore("finding-delete"); compose.click("finding-delete")
                 val own = photosOf.getValue(finding)
                 compose.waitForTag("confirm")
                 compose.onNode(isDialog()).assert(hasAnyDescendant(hasText("Delete this finding?")))

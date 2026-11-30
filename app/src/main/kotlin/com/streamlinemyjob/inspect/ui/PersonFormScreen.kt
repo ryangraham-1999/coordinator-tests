@@ -9,13 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +69,15 @@ class PersonFormViewModel(
 
     private var loaded = false
 
+    /** What the form opened with (4.8): a new person's contact prefill counts as opened with; an edit's own details. */
+    private val tracker = ChangeTracker { listOf(name, title, does, phone, email, internal, ticked) }
+    val guard = DiscardGuard { tracker.changed }
+
+    // A new person opens at once, with the contact prefill (see the vehicle form).
+    init {
+        if (personId == null) tracker.markOpened()
+    }
+
     fun load() {
         if (loaded) return
         loaded = true
@@ -93,6 +98,7 @@ class PersonFormViewModel(
                 internal = p.internal
             }
             ticked = data.third
+            if (personId != null) tracker.markOpened()
         }
     }
 
@@ -162,7 +168,7 @@ fun PersonFormScreen(
 ) {
     val vm: PersonFormViewModel = viewModel { PersonFormViewModel(container, personId, prefillName, prefillPhone) }
     LaunchedEffect(Unit) { vm.load() }
-    ScreenFrame(title = if (personId == null) "Add person" else "Edit person") {
+    ScreenFrame(title = if (personId == null) "Add person" else "Edit person", guard = vm.guard, bottomAction = BottomAction("person-save", "Save") { vm.save(false, saved) }) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ErrorText(vm.error)
             Field("person-name", "Name", vm.name, { vm.name = it }, vm.problems[PersonField.NAME], KeyboardType.Text, KeyboardCapitalization.Words)
@@ -190,7 +196,6 @@ fun PersonFormScreen(
                     }
                 }
             }
-            Button(onClick = { vm.save(false, saved) }, modifier = Modifier.padding(vertical = 12.dp).testTag("person-save")) { Text("Save") }
         }
     }
     vm.sameNameText?.let { text ->

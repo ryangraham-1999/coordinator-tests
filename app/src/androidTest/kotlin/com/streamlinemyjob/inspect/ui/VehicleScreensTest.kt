@@ -17,6 +17,7 @@ import com.streamlinemyjob.inspect.core.Reg
 import com.streamlinemyjob.inspect.core.Role
 import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.actionOf
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openMore
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.back
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.container
@@ -261,7 +262,7 @@ class VehicleScreensTest {
 
             launch().use {
             compose.click("vehicle-row:$vehicleId")
-            compose.click("vehicle-delete")
+            compose.openMore("vehicle-delete"); compose.click("vehicle-delete")
             compose.waitForTag("confirm")
             val dialog = compose.onNode(isDialog())
             dialog.assert(hasAnyDescendant(hasText("$inspectionCount inspection", substring = true)))
@@ -271,7 +272,7 @@ class VehicleScreensTest {
             compose.waitForNoTag("confirm")
             Snapshot.assertSame(before, snapshot(), "Cancel deleted something")
 
-            compose.click("vehicle-delete")
+            compose.openMore("vehicle-delete"); compose.click("vehicle-delete")
             compose.click("confirm")
             compose.waitForTag("vehicle-search")
             compose.waitForNoTag("vehicle-row:$vehicleId")

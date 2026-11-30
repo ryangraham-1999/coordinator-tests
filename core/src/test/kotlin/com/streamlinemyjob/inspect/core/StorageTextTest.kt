@@ -46,7 +46,7 @@ class StorageTextTest {
 
     @Test
     fun deleteTextsLeaveTheVehiclePhotoClauseOutWithNoPhotos() {
-        assertEquals("Delete AB12 CDE?", DeleteText.vehicleTitle("AB12 CDE"))
+        assertEquals("Delete this car?", DeleteText.VEHICLE_TITLE)
         assertEquals("This deletes 2 inspections and 7 findings.", DeleteText.vehicleBody(2, 7, 0))
         assertEquals("This deletes 1 inspection and 1 finding.", DeleteText.vehicleBody(1, 1, 0))
         assertEquals("This deletes 2 inspections, 7 findings and 1 photo.", DeleteText.vehicleBody(2, 7, 1))

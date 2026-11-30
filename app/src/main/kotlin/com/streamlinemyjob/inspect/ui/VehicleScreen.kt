@@ -1,5 +1,7 @@
 package com.streamlinemyjob.inspect.ui
 
+import com.streamlinemyjob.inspect.ui.theme.Plate
+import com.streamlinemyjob.inspect.ui.theme.AppIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,11 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,14 +111,13 @@ fun VehicleScreen(
     val reg = vm.vehicle?.regDisplay ?: ""
     ScreenFrame(
         title = reg,
-        actions = {
-            TextButton(onClick = edit, modifier = Modifier.testTag("vehicle-edit")) { Text("Edit") }
-            TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("vehicle-delete")) { Text("Delete") }
-        },
+        titleContent = { Plate(reg) },
+        actions = { IconAction(AppIcons.Edit, "Edit", edit, Modifier.testTag("vehicle-edit")) },
+        menu = listOf(MenuItem("vehicle-delete", "Delete", destructive = true, onClick = vm::askDelete)),
+        bottomAction = BottomAction("inspection-new", "New inspection", onClick = newInspection),
     ) {
         ErrorText(vm.error)
-        Button(onClick = newInspection, modifier = Modifier.padding(vertical = 8.dp).testTag("inspection-new")) { Text("New inspection") }
-        if (vm.vehicle != null && vm.inspections.isEmpty()) Text("No inspections", style = MaterialTheme.typography.bodyMedium)
+        if (vm.vehicle != null && vm.inspections.isEmpty()) Text("No inspections yet. Tap New inspection.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp).testTag("inspections-empty"))
         LazyColumn(Modifier.fillMaxWidth()) {
             item(key = "overview") {
                 CarDrawing(
@@ -129,11 +128,9 @@ fun VehicleScreen(
                 )
             }
             items(vm.inspections, key = { it.id }) { inspection ->
-                Row(Modifier.fillMaxWidth().clickable { openInspection(inspection.id) }.padding(vertical = 12.dp).testTag("inspection-row:${inspection.id}")) {
-                    Column {
-                        Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
-                        Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyMedium)
-                    }
+                TapRow(onClick = { openInspection(inspection.id) }, modifier = Modifier.testTag("inspection-row:${inspection.id}")) {
+                    Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
+                    Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyMedium)
                 }
                 HorizontalDivider()
             }
@@ -142,7 +139,7 @@ fun VehicleScreen(
     vm.deleteCounts?.let { counts ->
         AlertDialog(
             onDismissRequest = vm::cancelDelete,
-            title = { Text(DeleteText.vehicleTitle(reg)) },
+            title = { Text(DeleteText.VEHICLE_TITLE) },
             text = { Text(DeleteText.vehicleBody(counts.inspections, counts.findings, counts.photos), modifier = Modifier.testTag("delete-text")) },
             confirmButton = { TextButton(onClick = { vm.delete(deleted) }, modifier = Modifier.testTag("confirm")) { Text("Delete") } },
             dismissButton = { TextButton(onClick = vm::cancelDelete, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
