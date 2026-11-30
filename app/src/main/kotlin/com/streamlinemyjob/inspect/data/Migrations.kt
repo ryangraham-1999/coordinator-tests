@@ -56,3 +56,26 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `app_setting` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
     }
 }
+
+/**
+ * Version 4 to 5 (designs/stage-3-phone-book.md 4.4), hand-written so the SQL is reviewed. Adds the `person` table with its index
+ * and the `action_contractor` table with its index, written as Room's exported `5.json` writes them. No other table changes and no
+ * data changes: after it both new tables are empty.
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `person` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `name_key` TEXT NOT NULL, " +
+                "`job_title` TEXT, `does` TEXT, `phone` TEXT, `email` TEXT, `internal` INTEGER NOT NULL, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_person_name_key` ON `person` (`name_key`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `action_contractor` (`action_value_id` TEXT NOT NULL, `person_id` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL, `is_default` INTEGER NOT NULL, PRIMARY KEY(`action_value_id`, `person_id`), " +
+                "FOREIGN KEY(`action_value_id`) REFERENCES `tag_value`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                "FOREIGN KEY(`person_id`) REFERENCES `person`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_action_contractor_person_id` ON `action_contractor` (`person_id`)")
+    }
+}
