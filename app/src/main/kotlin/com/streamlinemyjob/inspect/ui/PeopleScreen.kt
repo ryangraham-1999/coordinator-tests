@@ -120,7 +120,7 @@ fun PeopleScreen(container: AppContainer, notes: List<String>, openPerson: (Stri
         if (vm.loaded) {
             when {
                 vm.empty -> Text("No one in the phone book yet.", modifier = Modifier.padding(vertical = 8.dp).testTag("people-empty"))
-                vm.shown.isEmpty() -> Text("No one matches.", modifier = Modifier.padding(vertical = 8.dp).testTag("people-nomatch-broken"))
+                vm.shown.isEmpty() -> Text("No one matches.", modifier = Modifier.padding(vertical = 8.dp).testTag("people-no-match"))
                 else -> Text(PeopleText.count(vm.shown.size), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("people-count"))
             }
         }
