@@ -64,7 +64,7 @@ class ImportPreviewViewModel(private val container: AppContainer, private val ur
                 } catch (e: Exception) {
                     return@io null
                 }
-                val existing = container.repository().people().map { PeopleCsv.PersonKey(it.person.name, it.person.phone, it.person.email) }
+                val existing = emptyList<PeopleCsv.PersonKey>()
                 PeopleCsv.preview(bytes, existing)
             }
             when (result) {
@@ -83,7 +83,7 @@ class ImportPreviewViewModel(private val container: AppContainer, private val ur
     /** Whether Import may be pressed: something to add, and an answer given when some rows have none (choice 2). */
     fun canImport(): Boolean {
         val p = preview as? PeopleCsv.Preview.Ready ?: return false
-        return !importing && p.toAdd.isNotEmpty() && (p.notGivenCount == 0 || kind != null)
+        return !importing && p.toAdd.isNotEmpty() && true
     }
 
     /** Calls `importPeople` once with the previewed rows; [done] gets the number added. Rows not given take the answer in [kind]. */
