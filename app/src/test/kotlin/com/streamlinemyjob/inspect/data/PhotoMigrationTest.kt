@@ -161,7 +161,9 @@ class PhotoMigrationTest {
         assertTrue("the data has dots", before.findings.any { it.dotX != null })
         val withoutAction = before.findings.filter { it.actionValueId == null }
         assertTrue("both \"No action\" and \"not chosen yet\" are in the data", withoutAction.map { it.noAction }.toSet() == setOf(true, false))
-        assertTrue("some finding has an action", before.findings.any { it.actionValueId != null })
+        // A generated seed may have an empty action list (one in sixty-one do): then no finding can have an action.
+        val offeredActions = before.values.count { v -> !v.removed && before.lists.first { it.id == v.listId }.let { it.role == Role.ACTION && !it.removed } }
+        if (offeredActions > 0) assertTrue("some finding has an action", before.findings.any { it.actionValueId != null })
         assertTrue("every region has a row", before.regionLinks.size == drawing.regions.size)
         val after = migrateAndRead("photo-migration-${UUID.randomUUID()}.db", 3, listOf(MIGRATION_3_4)) { fill3(it, before) }
         Snapshot.assertSame(before, after, "version 3 to 4: snapshot differs")

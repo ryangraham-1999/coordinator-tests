@@ -42,11 +42,35 @@ interface RepositoryPort {
     /** Repository.addAreaList. A removed list brought back counts as `Added` with its id. */
     fun addAreaList(rawName: String): PortResult
 
+    /** Repository.removeValue (stage 3 design 4.10: `Mutation` removes and restores actions that have links). */
+    fun removeValue(valueId: String): PortResult
+
+    /** Repository.restoreValue. */
+    fun restoreValue(valueId: String): PortResult
+
     /** Repository.addPhoto (stage 2 design 4.10, from S2.4). */
     fun addPhoto(findingId: String, jpeg: ByteArray, width: Int, height: Int, quality: Int, reduced: Boolean): PortResult
 
     /** Repository.movePhoto (stage 2 design 4.10, from S2.4). */
     fun movePhoto(photoId: String, toPosition: Int): PortResult
+
+    /** Repository.addPerson (stage 3 design 4.10, from S3.4). [internal] null is "not picked". */
+    fun addPerson(fields: PortPerson, actionIds: Set<String>, confirmedSameName: Boolean): PortResult
+
+    /** Repository.editPerson; `Added` carries the person's id. The promotions it made are not passed on (read the snapshot). */
+    fun editPerson(personId: String, fields: PortPerson, actionIds: Set<String>, confirmedSameName: Boolean): PortResult
+
+    /** Repository.deletePerson; `Added` carries the person's id. */
+    fun deletePerson(personId: String): PortResult
+
+    /** Repository.linkContractor; `Added` carries the person's id. */
+    fun linkContractor(actionId: String, personId: String): PortResult
+
+    /** Repository.unlinkContractor; `Added` carries the person's id. */
+    fun unlinkContractor(actionId: String, personId: String): PortResult
+
+    /** Repository.setDefaultContractor; `Added` carries the person's id. */
+    fun setDefaultContractor(actionId: String, personId: String): PortResult
 
     /** The time zone of the Repository's clock, which names a photo by the time it was saved (4.12). */
     fun zone(): java.time.ZoneId
@@ -64,6 +88,16 @@ interface RepositoryPort {
 /** A dot, as fractions 0..1 of the drawing's width and height (the app's `Dot`; `testdata` cannot see the app). */
 data class PortDot(val x: Double, val y: Double)
 
+/** A person's raw fields as the form and imports pass them (the app's `PersonFields`; `testdata` cannot see the app). */
+data class PortPerson(
+    val name: String,
+    val jobTitle: String?,
+    val does: String?,
+    val phone: String?,
+    val email: String?,
+    val internal: Boolean?,
+)
+
 /** What a port write returns: the Repository's `Ok(id)` or `Refused(code, detail)`. */
 sealed interface PortResult {
     data class Added(val id: String) : PortResult
@@ -78,4 +112,6 @@ object ExpectedCodes {
     const val MILEAGE_LOWER_UNCONFIRMED = "MILEAGE_LOWER_UNCONFIRMED"
     const val SAME_AREA_UNCONFIRMED = "SAME_AREA_UNCONFIRMED"
     const val PHOTO_LIMIT = "PHOTO_LIMIT"
+    const val SAME_NAME_UNCONFIRMED = "SAME_NAME_UNCONFIRMED"
+    const val CONTRACTOR_LINKED = "CONTRACTOR_LINKED"
 }
