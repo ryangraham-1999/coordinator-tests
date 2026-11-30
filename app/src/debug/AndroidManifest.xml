@@ -18,6 +18,12 @@
             android:name="com.streamlinemyjob.inspect.photo.TestImageProvider"
             android:authorities="${applicationId}.testimages"
             android:exported="false" />
+        <!-- Test import provider (designs/stage-3-phone-book.md 4.1, 4.10): serves the import tests' CSV bytes and contact rows. Debug build only. -->
+        <provider
+            android:name="com.streamlinemyjob.inspect.people.TestImportProvider"
+            android:authorities="${applicationId}.testimport"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 
 </manifest>

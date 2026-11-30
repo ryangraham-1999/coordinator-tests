@@ -8,10 +8,15 @@ import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.FindingView
 import com.streamlinemyjob.inspect.core.Hit
 import com.streamlinemyjob.inspect.core.Mileage
+import com.streamlinemyjob.inspect.core.People
+import com.streamlinemyjob.inspect.core.PeopleCsv
 import com.streamlinemyjob.inspect.core.Photos
 import com.streamlinemyjob.inspect.core.Reg
 import com.streamlinemyjob.inspect.core.Role
 import com.streamlinemyjob.inspect.core.Text
+import com.streamlinemyjob.inspect.core.ThemeColours
+import com.streamlinemyjob.inspect.core.ThemeMode
+import com.streamlinemyjob.inspect.core.ThemeSettings
 import com.streamlinemyjob.inspect.photo.PhotoFolder
 import java.time.Clock
 import java.time.LocalDate
@@ -38,6 +43,10 @@ class Repository(
     private val clock: Clock,
     private val drawing: Drawing? = null,
     private val folder: PhotoFolder? = null,
+    /** `filesDir/theme/`, where the logo file lives (stage 4 design 4.3, 4.5); `resetTheme` empties it. Null in tests that have no files. */
+    private val logoDir: java.io.File? = null,
+    /** Called after every theme write with the theme as stored (`ThemeState.set`, 4.5), so every screen changes at once. */
+    private val onTheme: (ThemeSettings) -> Unit = {},
 ) {
     private val vehicles = db.vehicleDao()
     private val inspections = db.inspectionDao()
@@ -46,6 +55,8 @@ class Repository(
     private val links = db.regionLinkDao()
     private val photos = db.photoDao()
     private val settings = db.appSettingDao()
+    private val persons = db.personDao()
+    private val contractors = db.contractorDao()
 
     private fun newId(): String = UUID.randomUUID().toString()
 
@@ -560,6 +571,78 @@ class Repository(
         Ok("")
     }
 
+    // ---- Theme (stage 4 design 4.5) ----
+
+    private fun readTheme(): ThemeSettings.Read =
+        ThemeSettings.from(settings.all().filter { it.key in ThemeSettings.KEYS }.associate { it.key to it.value })
+
+    /** The theme as stored, with the defaults for a missing or bad row (`DataCheck` reports a bad one, `IC_THEME_VALUE`). */
+    fun theme(): ThemeSettings = readTheme().settings
+
+    /** The keys whose stored value breaks its rule (4.5), for `DataCheck`. */
+    fun badThemeKeys(): List<String> = readTheme().badKeys
+
+    private fun <T> themeWrite(block: () -> Result<T>): Result<T> {
+        val result = write(block)
+        if (result is Ok) onTheme(theme())
+        return result
+    }
+
+    fun setThemeMode(mode: ThemeMode): Result<ThemeMode> = themeWrite {
+        settings.set(AppSetting(ThemeSettings.MODE, mode.stored))
+        Ok(mode)
+    }
+
+    /**
+     * Sets the primary or secondary accent from [text] as typed or as the picker gives it. Refuses `COLOUR_BAD`; a colour that is not one of
+     * the 12 swatches is put first in "Your colours" (at most 8, no repeats).
+     */
+    fun setAccent(which: ThemeSettings.Accent, text: String): Result<Int> = themeWrite {
+        val colour = ThemeColours.parseColour(text) ?: return@themeWrite Refused(RepoCodes.COLOUR_BAD, text.trim())
+        val key = if (which == ThemeSettings.Accent.PRIMARY) ThemeSettings.PRIMARY else ThemeSettings.SECONDARY
+        settings.set(AppSetting(key, ThemeColours.formatHex(colour)))
+        if (!ThemeColours.isSwatch(colour)) {
+            val custom = ThemeSettings.withCustom(readTheme().settings.custom, colour)
+            settings.set(AppSetting(ThemeSettings.CUSTOM, custom.joinToString(",") { ThemeColours.formatHex(it) }))
+        }
+        Ok(colour)
+    }
+
+    /** Sets the company name (4.5): cleaned; empty after cleaning deletes the row; over 40 code points or a control character is refused. */
+    fun setCompany(text: String): Result<String?> = themeWrite {
+        val c = ThemeSettings.checkCompany(text)
+        c.problems.firstOrNull()?.let { return@themeWrite Refused(it.code, it.detail) }
+        if (c.cleaned.isEmpty()) {
+            settings.delete(ThemeSettings.COMPANY)
+            Ok(null)
+        } else {
+            settings.set(AppSetting(ThemeSettings.COMPANY, c.cleaned))
+            Ok(c.cleaned)
+        }
+    }
+
+    /** Records the logo file [fileName] (`logo-<uuid>.png`), as `LogoStore` does after it has written the file (stage 4 design 4.3). */
+    fun setLogo(fileName: String): Result<String> = themeWrite {
+        if (!ThemeSettings.isLogoName(fileName)) return@themeWrite Refused(RepoCodes.LOGO_BAD, fileName)
+        settings.set(AppSetting(ThemeSettings.LOGO, fileName))
+        Ok(fileName)
+    }
+
+    fun clearLogo(): Result<String> = themeWrite {
+        settings.delete(ThemeSettings.LOGO)
+        Ok("")
+    }
+
+    /** Deletes the six theme rows and the logo file(s): the owner's theme is the default again. */
+    fun resetTheme(): Result<String> {
+        val result = themeWrite {
+            ThemeSettings.KEYS.forEach { settings.delete(it) }
+            Ok("")
+        }
+        if (result is Ok) logoDir?.listFiles()?.forEach { it.delete() }
+        return result
+    }
+
     // ---- Offered values (4.12) ----
 
     /**
@@ -827,6 +910,244 @@ class Repository(
         val end = tags.allLists().count { it.role == Role.AREA && !it.removed }
         tags.updateList(list.copy(removed = false, position = end))
         Ok(id)
+    }
+
+    // ---- People and who does what (designs/stage-3-phone-book.md 4.5) ----
+
+    private class Valid(val checked: People.Checked, val internal: Boolean)
+
+    /** The cleaned fields of a person, or the refusal: field rules first (4.2), then Internal or External (choice 2). */
+    private fun validFields(fields: PersonFields): Pair<Valid?, Refused?> {
+        val checked = People.checkPerson(fields.name, fields.jobTitle, fields.does, fields.phone, fields.email)
+        checked.problems.firstOrNull()?.let { return null to Refused(it.code, it.detail) }
+        val internal = fields.internal ?: return null to Refused(RepoCodes.PERSON_KIND_NOT_PICKED)
+        return Valid(checked, internal) to null
+    }
+
+    /** The actions people can do, in list order: values of the ACTION list that are active (not removed, in a list that is not removed). */
+    private fun activeActions(): List<TagValue> {
+        val actionLists = tags.allLists().filter { it.role == Role.ACTION && !it.removed }.sortedBy { it.position }
+        return actionLists.flatMap { l -> tags.valuesOf(l.id).filter { !it.removed }.sortedBy { it.position } }
+    }
+
+    /** A refusal for an action id that is not an active ACTION value (`NOT_FOUND`, `ROLE_MISMATCH`, `VALUE_REMOVED`), else null. */
+    private fun checkActive(actionId: String): Refused? {
+        val value = tags.getValue(actionId) ?: return Refused(RepoCodes.NOT_FOUND, actionId)
+        val list = tags.getList(value.listId) ?: return Refused(RepoCodes.NOT_FOUND, actionId)
+        if (list.role != Role.ACTION) return Refused(RepoCodes.ROLE_MISMATCH, "action")
+        if (value.removed || list.removed) return Refused(RepoCodes.VALUE_REMOVED, actionId)
+        return null
+    }
+
+    /** Active ACTION values among [actionIds], in list order; or the first refusal. */
+    private fun checkActionIds(actionIds: Set<String>): Pair<List<TagValue>, Refused?> {
+        for (id in actionIds.sorted()) checkActive(id)?.let { return emptyList<TagValue>() to it }
+        return activeActions().filter { it.id in actionIds } to null
+    }
+
+    private fun sameName(nameKey: String, exceptId: String?): Person? =
+        persons.withNameKey(nameKey).firstOrNull { it.id != exceptId }
+
+    fun addPerson(fields: PersonFields, actionIds: Set<String>, confirmedSameName: Boolean): Result<String> = write {
+        val (valid, refusal) = validFields(fields)
+        if (refusal != null) return@write refusal
+        val c = valid!!.checked
+        val key = com.streamlinemyjob.inspect.core.Text.key(c.name)
+        if (!confirmedSameName) sameName(key, null)?.let { return@write Refused(RepoCodes.SAME_NAME_UNCONFIRMED, it.name) }
+        val (actions, bad) = checkActionIds(actionIds)
+        if (bad != null) return@write bad
+        val id = newId()
+        val now = clock.millis()
+        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now))
+        for (a in actions) linkInTransaction(a.id, id)
+        Ok(id)
+    }
+
+    /**
+     * As [addPerson] for an existing person (the same-name check leaves the person out); the links become [actionIds] among the
+     * active actions: newly ticked ones are linked, unticked ones are unlinked with promotion. A link to a removed action is left
+     * as it is (choice 17). Returns the promotions the unticking made.
+     */
+    fun editPerson(personId: String, fields: PersonFields, actionIds: Set<String>, confirmedSameName: Boolean): Result<List<Promotion>> = write {
+        val old = persons.get(personId) ?: return@write Refused(RepoCodes.NOT_FOUND, personId)
+        val (valid, refusal) = validFields(fields)
+        if (refusal != null) return@write refusal
+        val c = valid!!.checked
+        val key = com.streamlinemyjob.inspect.core.Text.key(c.name)
+        if (!confirmedSameName) sameName(key, personId)?.let { return@write Refused(RepoCodes.SAME_NAME_UNCONFIRMED, it.name) }
+        val (wanted, bad) = checkActionIds(actionIds)
+        if (bad != null) return@write bad
+        persons.update(
+            old.copy(
+                name = c.name, nameKey = key, jobTitle = c.jobTitle, does = c.does, phone = c.phone, email = c.email,
+                internal = valid.internal, updatedAt = clock.millis(),
+            ),
+        )
+        val linked = contractors.forPerson(personId).map { it.actionValueId }.toSet()
+        val active = activeActions()
+        val promotions = ArrayList<Promotion>()
+        for (a in active) if (a.id in linked && a.id !in actionIds) unlinkInTransaction(a.id, personId)?.let { promotions += it }
+        for (a in wanted) if (a.id !in linked) linkInTransaction(a.id, personId)
+        Ok(promotions)
+    }
+
+    /** Unlinks every action of the person (with promotion), then deletes them. Returns the promotions made. */
+    fun deletePerson(personId: String): Result<List<Promotion>> = write {
+        if (persons.get(personId) == null) return@write Refused(RepoCodes.NOT_FOUND, personId)
+        val promotions = ArrayList<Promotion>()
+        for (link in orderedLinks(personId)) unlinkInTransaction(link.actionValueId, personId)?.let { promotions += it }
+        persons.delete(personId)
+        Ok(promotions)
+    }
+
+    /** The person's links in a fixed order: active actions in list order, then removed ones by id. */
+    private fun orderedLinks(personId: String): List<ActionContractor> {
+        val links = contractors.forPerson(personId)
+        val order = activeActions().withIndex().associate { (i, v) -> v.id to i }
+        return links.sortedWith(compareBy({ order[it.actionValueId] ?: Int.MAX_VALUE }, { it.actionValueId }))
+    }
+
+    /** 4.5 `linkContractor`: appended at position n; the first link of an action is its default (choice 12). */
+    fun linkContractor(actionId: String, personId: String): Result<String> = write {
+        if (tags.getValue(actionId) == null || persons.get(personId) == null) return@write Refused(RepoCodes.NOT_FOUND, if (tags.getValue(actionId) == null) actionId else personId)
+        checkActive(actionId)?.let { return@write it }
+        if (contractors.get(actionId, personId) != null) return@write Refused(RepoCodes.CONTRACTOR_LINKED, "$actionId $personId")
+        linkInTransaction(actionId, personId)
+        Ok(personId)
+    }
+
+    private fun linkInTransaction(actionId: String, personId: String) {
+        val n = contractors.forAction(actionId).size
+        contractors.insert(ActionContractor(actionId, personId, n, n == 0))
+    }
+
+    /** 4.5 `unlinkContractor`: allowed on a removed action. Returns the promotion made, if any. */
+    fun unlinkContractor(actionId: String, personId: String): Result<Promotion?> = write {
+        if (tags.getValue(actionId) == null) return@write Refused(RepoCodes.NOT_FOUND, actionId)
+        if (persons.get(personId) == null) return@write Refused(RepoCodes.NOT_FOUND, personId)
+        if (contractors.get(actionId, personId) == null) return@write Refused(RepoCodes.CONTRACTOR_NOT_LINKED, "$actionId $personId")
+        Ok(unlinkInTransaction(actionId, personId))
+    }
+
+    /** Deletes the link, closes the gap in positions, and promotes the person now first if the default left. */
+    private fun unlinkInTransaction(actionId: String, personId: String): Promotion? {
+        val link = contractors.get(actionId, personId) ?: return null
+        contractors.delete(actionId, personId)
+        val rest = contractors.forAction(actionId)
+        rest.forEachIndexed { i, l -> if (l.position != i) contractors.setPosition(actionId, l.personId, i) }
+        if (link.isDefault && rest.isNotEmpty()) {
+            contractors.setDefault(actionId, rest[0].personId, true)
+            return Promotion(actionId, rest[0].personId)
+        }
+        return null
+    }
+
+    /** 4.5 `setDefaultContractor`: allowed on a removed action; setting the one who is already the default changes nothing. */
+    fun setDefaultContractor(actionId: String, personId: String): Result<String> = write {
+        if (tags.getValue(actionId) == null) return@write Refused(RepoCodes.NOT_FOUND, actionId)
+        if (persons.get(personId) == null) return@write Refused(RepoCodes.NOT_FOUND, personId)
+        val link = contractors.get(actionId, personId) ?: return@write Refused(RepoCodes.CONTRACTOR_NOT_LINKED, "$actionId $personId")
+        if (!link.isDefault) {
+            // selftest anchor: clear the old default
+            contractors.clearDefault(actionId)
+            contractors.setDefault(actionId, personId, true)
+        }
+        Ok(personId)
+    }
+
+    /**
+     * 4.5 `importPeople`: one transaction, all or nothing. Every row is checked first (a refusal is the first bad row's code, with
+     * `row <n>` and its detail, n counting from 1) and nothing is written then. People already in the phone book as it is now, or
+     * repeated by an earlier row, are not added (4.6's duplicate rule). The rest are added with no links and the same `created_at`.
+     */
+    fun importPeople(rows: List<PersonFields>): Result<ImportCounts> = write {
+        val checked = ArrayList<Valid>()
+        for ((i, row) in rows.withIndex()) {
+            val (valid, refusal) = validFields(row)
+            if (refusal != null) return@write Refused(refusal.code, "row ${i + 1}" + if (refusal.detail.isEmpty()) "" else " ${refusal.detail}")
+            checked += valid!!
+        }
+        val book = ArrayList(persons.all().map { PeopleCsv.PersonKey(it.name, it.phone, it.email) })
+        val now = clock.millis()
+        var added = 0
+        var already = 0
+        var repeated = 0
+        val fromFile = ArrayList<PeopleCsv.PersonKey>()
+        for (v in checked) {
+            val c = v.checked
+            val key = PeopleCsv.PersonKey(c.name, c.phone, c.email)
+            if (PeopleCsv.isDuplicate(key, book)) { already++; continue }
+            if (PeopleCsv.isDuplicate(key, fromFile)) { repeated++; continue }
+            fromFile += key
+            persons.insert(Person(newId(), c.name, com.streamlinemyjob.inspect.core.Text.key(c.name), c.jobTitle, c.does, c.phone, c.email, v.internal, now, now))
+            added++
+        }
+        Ok(ImportCounts(added, already, repeated))
+    }
+
+    fun person(id: String): Person? = persons.get(id)
+
+    /** Every person in 4.3's order, each with the active actions they are linked to and whether default on each. */
+    fun people(): List<PersonWithActions> = db.runInTransaction<List<PersonWithActions>> {
+        val values = tags.allValues().associateBy { it.id }
+        val byPerson = contractors.all().groupBy { it.personId }
+        val order = activeActions().withIndex().associate { (i, v) -> v.id to i }
+        persons.all().map { p ->
+            val actions = byPerson[p.id].orEmpty().filter { it.actionValueId in order }
+                .sortedBy { order.getValue(it.actionValueId) }
+                .map { PersonAction(it.actionValueId, values.getValue(it.actionValueId).name, it.isDefault) }
+            PersonWithActions(p, actions)
+        }.sortedBy { People.sortKey(it.entry()) }
+    }
+
+    /** The people linked to [actionId]: the default first, then by position. */
+    fun contractorsFor(actionId: String): List<Contractor> = db.runInTransaction<List<Contractor>> {
+        val byId = persons.all().associateBy { it.id }
+        contractors.forAction(actionId).map { Contractor(byId.getValue(it.personId), it.position, it.isDefault) }
+            .sortedWith(compareByDescending<Contractor> { it.isDefault }.thenBy { it.position })
+    }
+
+    /** Every action [personId] is linked to, active ones in list order, then removed ones (marked) by name. */
+    fun actionsFor(personId: String): List<PersonAction> = db.runInTransaction<List<PersonAction>> {
+        val values = tags.allValues().associateBy { it.id }
+        val order = activeActions().withIndex().associate { (i, v) -> v.id to i }
+        contractors.forPerson(personId).map {
+            val v = values.getValue(it.actionValueId)
+            PersonAction(it.actionValueId, v.name, it.isDefault, removed = it.actionValueId !in order)
+        }.sortedWith(compareBy({ it.removed }, { order[it.actionId] ?: 0 }, { com.streamlinemyjob.inspect.core.Text.key(it.name) }, { it.actionId }))
+    }
+
+    /** Every active action in list order with its contractors, then every removed action that has links, marked removed. */
+    fun whoDoesWhat(): List<ActionContractors> = db.runInTransaction<List<ActionContractors>> {
+        val byId = persons.all().associateBy { it.id }
+        val values = tags.allValues().associateBy { it.id }
+        val links = contractors.all().groupBy { it.actionValueId }
+        fun rows(actionId: String) = links[actionId].orEmpty().sortedBy { it.position }
+            .map { Contractor(byId.getValue(it.personId), it.position, it.isDefault) }
+            .sortedWith(compareByDescending<Contractor> { it.isDefault }.thenBy { it.position })
+        val active = activeActions()
+        val activeIds = active.map { it.id }.toSet()
+        active.map { ActionContractors(it.id, it.name, false, rows(it.id)) } +
+            links.keys.filter { it !in activeIds }.sortedWith(compareBy({ com.streamlinemyjob.inspect.core.Text.key(values.getValue(it).name) }, { it }))
+                .map { ActionContractors(it, values.getValue(it).name, true, rows(it)) }
+    }
+
+    /** The active actions with no one linked, in list order (reported, not dropped). */
+    fun actionsWithNoContractor(): List<ActionRef> = db.runInTransaction<List<ActionRef>> {
+        val linked = contractors.all().map { it.actionValueId }.toSet()
+        activeActions().filter { it.id !in linked }.map { ActionRef(it.id, it.name) }
+    }
+
+    /** For the delete dialog: the active actions the person would come off, and the promotions deleting them would make. */
+    fun countsForPerson(personId: String): PersonCounts = db.runInTransaction<PersonCounts> {
+        val order = activeActions().withIndex().associate { (i, v) -> v.id to i }
+        val mine = contractors.forPerson(personId)
+        val actions = activeActions().filter { a -> mine.any { it.actionValueId == a.id } }.map { ActionRef(it.id, it.name) }
+        val promotions = mine.filter { it.isDefault }.mapNotNull { link ->
+            val others = contractors.forAction(link.actionValueId).filter { it.personId != personId }
+            others.firstOrNull()?.let { Promotion(link.actionValueId, it.personId) }
+        }.sortedWith(compareBy({ order[it.actionId] ?: Int.MAX_VALUE }, { it.actionId }))
+        PersonCounts(actions, promotions)
     }
 
     private fun refused(reg: Reg.Refused): Refused =

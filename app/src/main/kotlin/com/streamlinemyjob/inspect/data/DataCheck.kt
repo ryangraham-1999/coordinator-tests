@@ -2,6 +2,7 @@ package com.streamlinemyjob.inspect.data
 
 import com.streamlinemyjob.inspect.core.Drawing
 import com.streamlinemyjob.inspect.core.Hit
+import com.streamlinemyjob.inspect.core.People
 import com.streamlinemyjob.inspect.core.Photos
 import com.streamlinemyjob.inspect.core.Reg
 import com.streamlinemyjob.inspect.core.Role
@@ -45,12 +46,29 @@ object DataCheck {
     const val IC_PHOTO_COUNT = "IC_PHOTO_COUNT"
     const val IC_PHOTO_FIELDS = "IC_PHOTO_FIELDS"
 
+    // Stage 3 (designs/stage-3-phone-book.md 4.5): people and who does what. `IC_ORPHAN` is extended to the links.
+    const val IC_PERSON_FIELDS = "IC_PERSON_FIELDS"
+    const val IC_CONTRACTOR_ROLE = "IC_CONTRACTOR_ROLE"
+    const val IC_CONTRACTOR_DEFAULT = "IC_CONTRACTOR_DEFAULT"
+    const val IC_CONTRACTOR_POSITIONS = "IC_CONTRACTOR_POSITIONS"
+
+    /** Stage 4 design 4.5: a stored theme value that breaks its rule; the id is the key (`theme_mode`...). */
+    const val IC_THEME_VALUE = "IC_THEME_VALUE"
+
     /** Every code, in 4.14's table order. */
     val ALL = listOf(
         IC_ROLE_COUNT, IC_FINDING_ROLE, IC_ORPHAN, IC_NAME_KEY, IC_NAME_DUP,
         IC_POSITIONS, IC_REG, IC_INSPECTION, IC_NOTE, IC_AT_LEAST_ONE, IC_ACTION_STATE, IC_DOT, IC_REGION_LINK,
         IC_PHOTO_FILE_MISSING, IC_PHOTO_ORPHAN_FILE, IC_PHOTO_BYTES, IC_PHOTO_POSITIONS, IC_PHOTO_COUNT, IC_PHOTO_FIELDS,
+        IC_PERSON_FIELDS, IC_CONTRACTOR_ROLE, IC_CONTRACTOR_DEFAULT, IC_CONTRACTOR_POSITIONS,
+        IC_THEME_VALUE,
     )
+
+    /** The stage 4 code: `ThemeSettingsTest` plants it. */
+    val THEME_CODES = listOf(IC_THEME_VALUE)
+
+    /** The new stage 3 codes: `PersonDataTest` plants these (and the extended `IC_ORPHAN`), as `PhotoDataTest` plants the photo ones. */
+    val PERSON_CODES = listOf(IC_PERSON_FIELDS, IC_CONTRACTOR_ROLE, IC_CONTRACTOR_DEFAULT, IC_CONTRACTOR_POSITIONS)
 
     /** The photo codes (stage 2 design 4.6): the ones that need the photo folder, planted in `PhotoDataTest` rather than `DataCheckTest`. */
     val PHOTO_CODES = listOf(
@@ -64,7 +82,7 @@ object DataCheck {
      * (stage 2 design 4.6): with one, its files are listed once and the photo codes that compare rows with files run too;
      * without one only the codes that need no file run. It only reads: it never sweeps, repairs or deletes.
      */
-    fun run(db: AppDatabase, drawing: Drawing, folder: PhotoFolder? = null): List<Violation> {
+    fun run(db: AppDatabase, drawing: Drawing, folder: PhotoFolder? = null, logoReadable: ((String) -> Boolean)? = null): List<Violation> {
         val files = folder?.list()?.associate { it.relPath to it.length }
         return db.runInTransaction<List<Violation>> {
             check(
@@ -72,6 +90,8 @@ object DataCheck {
                 db.tagDao().allValues(), db.findingDao().all(), db.findingDao().badActionState(),
                 drawing, db.regionLinkDao().all(), db.regionLinkDao().halfDots(),
                 db.photoDao().all(), db.photoDao().badReduced(), files,
+                db.personDao().all(), db.personDao().badInternal(), db.contractorDao().all(), db.contractorDao().badDefault(),
+                db.appSettingDao().all(), logoReadable,
             )
         }
     }
@@ -81,6 +101,9 @@ object DataCheck {
         values: List<TagValue>, findings: List<Finding>, badActionState: List<String> = emptyList(),
         drawing: Drawing? = null, regionLinks: List<RegionLink> = emptyList(), halfDots: List<String> = emptyList(),
         photos: List<Photo> = emptyList(), badReduced: List<String> = emptyList(), files: Map<String, Long>? = null,
+        persons: List<Person> = emptyList(), badInternal: List<String> = emptyList(),
+        contractors: List<ActionContractor> = emptyList(), badDefault: List<String> = emptyList(),
+        appSettings: List<AppSetting> = emptyList(), logoReadable: ((String) -> Boolean)? = null,
     ): List<Violation> {
         val out = mutableListOf<Violation>()
         fun add(code: String, vararg ids: String) { out += Violation(code, ids.toList()) }
@@ -117,6 +140,11 @@ object DataCheck {
         for (f in findings) {
             listOfNotNull(f.areaValueId, f.damageValueId, f.actionValueId)
                 .filter { it !in valueById }.forEach { add(IC_ORPHAN, f.id, it) }
+        }
+        val personIds = persons.map { it.id }.toSet()
+        for (c in contractors) {
+            if (c.personId !in personIds) add(IC_ORPHAN, c.actionValueId, c.personId)
+            if (c.actionValueId !in valueById) add(IC_ORPHAN, c.actionValueId, c.personId)
         }
 
         // IC_NAME_KEY
@@ -212,6 +240,30 @@ object DataCheck {
         if (files != null) {
             val known = photos.map { it.relPath }.toSet()
             files.keys.filter { it !in known }.sorted().forEach { add(IC_PHOTO_ORPHAN_FILE, it) }
+        }
+
+        // People and who does what (stage 3 design 4.5). Reads only: a bad default is reported, never repaired here.
+        for (p in persons) {
+            val c = People.checkPerson(p.name, p.jobTitle, p.does, p.phone, p.email)
+            val asStored = c.name == p.name && c.jobTitle == p.jobTitle && c.does == p.does && c.phone == p.phone && c.email == p.email
+            if (!c.ok || !asStored || p.nameKey != Text.key(p.name) || p.id in badInternal) add(IC_PERSON_FIELDS, p.id)
+        }
+        for (c in contractors) {
+            val list = valueById[c.actionValueId]?.let { listById[it.listId] } ?: continue // a missing value is IC_ORPHAN's business
+            if (list.role != Role.ACTION) add(IC_CONTRACTOR_ROLE, c.actionValueId, c.personId)
+        }
+        for (id in badDefault) add(IC_CONTRACTOR_DEFAULT, id)
+        for ((actionId, links) in contractors.groupBy { it.actionValueId }) {
+            if (links.count { it.isDefault } != 1) add(IC_CONTRACTOR_DEFAULT, actionId)
+            if (links.map { it.position }.sorted() != links.indices.toList()) add(IC_CONTRACTOR_POSITIONS, actionId)
+        }
+
+        // Theme rows (stage 4 design 4.5): a value that breaks its rule is read as the default; this reports it.
+        com.streamlinemyjob.inspect.core.ThemeSettings.from(appSettings.associate { it.key to it.value }).let { read ->
+            read.badKeys.forEach { add(IC_THEME_VALUE, it) }
+            // The logo file (4.3): a stored name whose file is missing or does not decode shows the default logo; this reports it.
+            val logo = read.settings.logo
+            if (logo != null && logoReadable != null && !logoReadable(logo)) add(IC_THEME_VALUE, com.streamlinemyjob.inspect.core.ThemeSettings.LOGO)
         }
 
         return out
