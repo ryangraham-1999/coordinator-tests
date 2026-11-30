@@ -66,13 +66,15 @@ class InspectionFormViewModel(
     private val tracker = ChangeTracker { listOf(date, mileage) }
     val guard = DiscardGuard { tracker.changed }
 
+    // A new inspection opens with today's date at once (see the vehicle form).
+    init {
+        if (inspectionId == null) tracker.markOpened()
+    }
+
     fun load() {
         if (loaded) return
         loaded = true
-        if (inspectionId == null) {
-            tracker.markOpened()
-            return
-        }
+        if (inspectionId == null) return
         viewModelScope.launch {
             io { container.repository().inspection(inspectionId) }?.let {
                 date = Dates.format(Dates.fromStored(it.date))

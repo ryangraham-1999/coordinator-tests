@@ -126,6 +126,8 @@ class RegionLinksTest {
             compose.waitLabelled("the not-linked line") { text("drawing-status") == DrawingTexts.NOT_LINKED_EDITOR }
             assertTrue(isSelectedNow(compose, "value:${other.valueId}"))
             back(scenario)
+            // The editor holds an unsaved pick, so Back asks first (S4.7, choice 20): the test leaves without saving, as before.
+            compose.click("confirm")
             compose.waitForTag("finding-add")
             com.streamlinemyjob.inspect.testdata.Snapshot.assertSame(before, snapshot(), "linking, then tapping, changed findings")
         }

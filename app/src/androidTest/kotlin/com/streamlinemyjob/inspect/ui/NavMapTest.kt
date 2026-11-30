@@ -227,12 +227,12 @@ class NavMapTest {
                     val previous = previousRoute()
                     change()
                     press(press, scenario)
-                    compose.waitForTag("discard-dialog")
+                    compose.waitLabelled("$name: $press with a change asks (route now ${route()})") { count("discard-dialog") > 0 }
                     compose.click("cancel")
                     compose.waitForNoTag("discard-dialog")
                     assertEquals("$name: Keep editing stays on the form", formRoute, route())
                     press(press, scenario)
-                    compose.waitForTag("discard-dialog")
+                    compose.waitLabelled("$name: $press with a change asks (route now ${route()})") { count("discard-dialog") > 0 }
                     compose.click("confirm")
                     if (press == "home icon") waitRoute(Routes.HOME) else waitRoute(previous!!)
                     assertNotEquals(formRoute, route())

@@ -41,13 +41,15 @@ class VehicleFormViewModel(private val container: AppContainer, private val vehi
     private val tracker = ChangeTracker { reg }
     val guard = DiscardGuard { tracker.changed }
 
+    // A new car opens empty, at once: not after `load`, which runs a moment later and must not count what the owner has already typed.
+    init {
+        if (vehicleId == null) tracker.markOpened()
+    }
+
     fun load() {
         if (loaded) return
         loaded = true
-        if (vehicleId == null) {
-            tracker.markOpened()
-            return
-        }
+        if (vehicleId == null) return
         viewModelScope.launch {
             io { container.repository().vehicle(vehicleId) }?.let { reg = it.regDisplay }
             tracker.markOpened()

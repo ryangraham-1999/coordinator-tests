@@ -77,11 +77,14 @@ class PersonFormViewModel(
     private val tracker = ChangeTracker { listOf(name, title, does, phone, email, internal, ticked) }
     val guard = DiscardGuard { tracker.changed }
 
+    // A new person opens at once, with the contact prefill (see the vehicle form).
+    init {
+        if (personId == null) tracker.markOpened()
+    }
+
     fun load() {
         if (loaded) return
         loaded = true
-        // A new person has nothing to wait for (what the form opened with is the prefill); an edit opens with the stored person.
-        if (personId == null) tracker.markOpened()
         viewModelScope.launch {
             val data = io {
                 val repository = container.repository()
