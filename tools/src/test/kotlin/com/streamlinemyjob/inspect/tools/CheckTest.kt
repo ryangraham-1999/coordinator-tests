@@ -58,6 +58,13 @@ class CheckTest {
                 DepsRules.depsFile(checkDir).writeText("org.example:a:1.0\nproject :core\n")
             }
             "seed" -> File(checkDir, "seed-result.txt").writeText("OK\n")
+            "screenshots" -> {
+                val set = args.first { it.startsWith("-Psmj.screenshots=") }.substringAfter('=')
+                val d = File(root, "app/build/screenshots/$set").apply { mkdirs() }
+                File(d, "01-vehicles-light.png").writeText("png")
+                File(d, "01-vehicles-dark.png").writeText("png")
+                File(d, "NOT-RENDERED.txt").writeText("07 camera (camera/{findingId}): Boom: no preview\n")
+            }
             "unit" -> {
                 writeReport("core", List(unitCount) { Fixtures.Case("c.CoreTest", "t$it") })
                 writeReport("tools", listOf(Fixtures.Case("t.ToolsTest", "a")))
@@ -118,6 +125,25 @@ class CheckTest {
     }
 
     @Test
+    fun theScreenshotsPhaseRunsOnlyWithOnlyAndNamesTheSetItWrote() {
+        // A run without --only never runs it (stage 4 design 4.7).
+        check()
+        assertTrue(gradleCalls.none { it.first == "screenshots" })
+        val run = check("--only", "screenshots", "--shots", "after")
+        assertEquals(0, run.code)
+        assertTrue(run.lines[0], run.lines[0].startsWith("CHECK PASS (only: screenshots)  place=cloud  env:PASS screenshots:PASS(after 2 pictures, 1 not rendered)  release:CLOUD"))
+        val call = gradleCalls.last { it.first == "screenshots" }.second
+        assertTrue(call.toString(), call.containsAll(listOf(":app:testDebugUnitTest", "--tests", "*ScreenshotTest", "-Psmj.screenshots=after")))
+        assertFalse(lastPass.exists())
+        // No picture written is a failure, not a pass.
+        onGradle = { _, _ -> 0 }
+        File(root, "app/build/screenshots").deleteRecursively()
+        val none = check("--only", "screenshots")
+        assertEquals(1, none.code)
+        assertTrue(none.lines.joinToString("\n"), none.lines.any { it.startsWith("screenshots: SCREENSHOTS none") })
+    }
+
+    @Test
     fun theSeedComesFromTheClockWithoutSeedFlag() {
         val line = check().lines.first()
         assertTrue(line, line.contains("  seed=1000000  "))
@@ -156,7 +182,7 @@ class CheckTest {
 
     @Test
     fun badArgumentsExitTwo() {
-        for (args in listOf(arrayOf("--nonsense"), arrayOf("--only", "nope"), arrayOf("--device", "phone"), arrayOf("--seed", "x"), arrayOf("--seed"))) {
+        for (args in listOf(arrayOf("--nonsense"), arrayOf("--only", "nope"), arrayOf("--device", "phone"), arrayOf("--seed", "x"), arrayOf("--seed"), arrayOf("--shots", "during"))) {
             val run = check(*args)
             assertEquals(args.joinToString(" "), 2, run.code)
             assertTrue(run.lines.single().startsWith("CHECK FAIL bad arguments: "))

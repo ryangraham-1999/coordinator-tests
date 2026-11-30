@@ -105,6 +105,28 @@ object Codes {
     val LINKS_ALL: List<String> = listOf(
         LINKS_JSON, LINKS_FORMAT, LINKS_FIELD, LINKS_DRAWING, LINKS_REGION_UNKNOWN, LINKS_REGION_DUP, LINKS_VALUE_UNKNOWN, LINKS_VALUE_ROLE,
     )
+
+    // Stage 3: people and CSV (designs/stage-3-phone-book.md 4.2, 4.6).
+    const val PERSON_NAME_EMPTY = "PERSON_NAME_EMPTY"
+    const val PERSON_NAME_TOO_LONG = "PERSON_NAME_TOO_LONG"
+    const val PERSON_NAME_BAD_CHAR = "PERSON_NAME_BAD_CHAR"
+    const val PERSON_TITLE_TOO_LONG = "PERSON_TITLE_TOO_LONG"
+    const val PERSON_TITLE_BAD_CHAR = "PERSON_TITLE_BAD_CHAR"
+    const val PERSON_DOES_TOO_LONG = "PERSON_DOES_TOO_LONG"
+    const val PERSON_DOES_BAD_CHAR = "PERSON_DOES_BAD_CHAR"
+    const val PHONE_BAD_CHAR = "PHONE_BAD_CHAR"
+    const val PHONE_TOO_SHORT = "PHONE_TOO_SHORT"
+    const val PHONE_TOO_LONG = "PHONE_TOO_LONG"
+    const val EMAIL_BAD = "EMAIL_BAD"
+    const val INTERNAL_BAD = "INTERNAL_BAD"
+    const val CSV_TOO_BIG = "CSV_TOO_BIG"
+    const val CSV_BAD_QUOTES = "CSV_BAD_QUOTES"
+    const val CSV_NO_NAME_COLUMN = "CSV_NO_NAME_COLUMN"
+
+    // Stage 4 (designs/stage-4-home-and-theme.md 4.2, 4.5): theme.
+    const val COLOUR_BAD = "COLOUR_BAD"
+    const val COMPANY_TOO_LONG = "COMPANY_TOO_LONG"
+    const val COMPANY_BAD_CHAR = "COMPANY_BAD_CHAR"
 }
 
 /** One refused input: a code from [Codes] and a detail (may be empty). */
