@@ -27,7 +27,7 @@ object ThemeColours {
     )
 
     const val DEFAULT_PRIMARY = 0x1565C0
-    const val DEFAULT_SECONDARY = 0xF57C00
+    const val DEFAULT_SECONDARY = 0x37474F
 
     /** True if [c] is one of the 12 swatches. */
     fun isSwatch(c: Int): Boolean = Swatches.any { it.second == c }
