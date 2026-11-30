@@ -251,8 +251,11 @@ class PhoneBookTest {
         val acts = actions(3, random)
         val gen = PeopleGenerator(random)
         // `other` is linked to the first and third action before `me`, so it is their default there; `me` is the default of the second.
-        val other = addGenerated(gen.next(), setOf(acts[0].id, acts[2].id))
-        val g = gen.next()
+        val otherPerson = gen.next()
+        val other = addGenerated(otherPerson, setOf(acts[0].id, acts[2].id))
+        // Not a same-name twin of `other` (the generator makes some), or Save would ask "Save anyway?" first.
+        var g = gen.next()
+        while (com.streamlinemyjob.inspect.core.Text.key(g.name) == com.streamlinemyjob.inspect.core.Text.key(otherPerson.name)) g = gen.next()
         val me = addGenerated(g, setOf(acts[0].id, acts[1].id))
         launch().use { scenario ->
             openPhoneBook()
