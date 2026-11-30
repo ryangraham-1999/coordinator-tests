@@ -333,7 +333,7 @@ class PhotoAttachTest {
             assertEquals(damage.valueId, after.stampDamageId)
             assertEquals(before.id, after.id)
             assertTrue("the old file is gone", !container.photoFolder.exists(before.relPath) || before.relPath == after.relPath)
-            assertTrue("the new end is further right", (after.stampEndPx ?: 0) > end)
+            assertEquals("the damage section starts where it did", end, after.stampEndPx)
             val old = BitmapFactory.decodeByteArray(oldBytes, 0, oldBytes.size)
             val bytes = container.photoFolder.open(after.relPath).use { it.readBytes() }
             assertEquals(after.bytes, bytes.size)
@@ -360,6 +360,26 @@ class PhotoAttachTest {
             assertTrue("the damage is written right of the old end ($newWhiteRight white pixels)", newWhiteRight > 0)
             val mad = diffLeft.toDouble() / nLeft
             assertTrue("the old part of the label is unchanged (differs by $mad)", mad < 6)
+            // S4.8c: the damage type changed later: only the damage section is drawn again, with the new one.
+            val other = repository.offeredValues(Role.DAMAGE).firstOrNull { it.valueId != damage.valueId }
+            if (other != null) {
+                compose.click("finding-row:${finding.id}")
+                compose.waitForTag("photo:${after.id}")
+                compose.activate("value:${other.valueId}")
+                compose.click("save")
+                compose.waitForTag("finding-add")
+                val changed = repository.photosForFinding(finding.id).single()
+                assertEquals(other.valueId, changed.stampDamageId)
+                assertEquals(end, changed.stampEndPx)
+                assertTrue("the file was replaced", changed.relPath != after.relPath && !container.photoFolder.exists(after.relPath))
+                val again = container.photoFolder.open(changed.relPath).use { BitmapFactory.decodeStream(it) }
+                var left = 0L
+                var n = 0
+                for (y in again.height - band until again.height) for (x in 0 until end - 2) {
+                    left += Math.abs(brightness(again.getPixel(x, y)) - brightness(img.getPixel(x, y))); n++
+                }
+                assertTrue("left of the damage section unchanged (differs by ${left.toDouble() / n})", left.toDouble() / n < 6)
+            }
         }
     }
 

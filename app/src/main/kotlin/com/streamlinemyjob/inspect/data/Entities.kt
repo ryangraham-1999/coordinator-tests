@@ -150,11 +150,14 @@ data class Photo(
     @ColumnInfo(name = "taken_at") val takenAt: Long,
     /**
      * The damage value its stamp shows (S4.8b, version 6), or NULL for a stamp with no damage (taken before the damage type was
-     * picked, or before version 6). When the finding is saved with a damage type, ` · <damage>` is added to the end of a stamp that
-     * has none (the damage is the stamp's last part, so nothing already drawn changes).
+     * picked, or before version 6). When the finding is saved with a damage type this photo's stamp does not show, the stamp's damage
+     * section (its last part) is drawn again with it; nothing else of the stamp changes.
      */
     @ColumnInfo(name = "stamp_damage_id") val stampDamageId: String? = null,
-    /** Where the stamp's text ends, in pixels from the photo's left edge (S4.8b, version 6); NULL for photos stamped before version 6. */
+    /**
+     * Where the stamp's text before its damage section ends, in pixels from the photo's left edge (S4.8b, version 6): the damage
+     * section starts here. NULL for photos stamped before version 6.
+     */
     @ColumnInfo(name = "stamp_end_px") val stampEndPx: Int? = null,
     /** The stamp's font size in pixels (S4.8b, version 6); NULL for photos stamped before version 6. */
     @ColumnInfo(name = "stamp_font_px") val stampFontPx: Int? = null,

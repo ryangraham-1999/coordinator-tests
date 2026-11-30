@@ -569,17 +569,18 @@ class Repository(
     }
 
     /**
-     * S4.8b: the finding's photos whose stamp has no damage type yet and can have it added on the end (their stamp's end and font
-     * were kept, so taken from version 6 on), in position order; empty while the finding has no damage type, or if it does not exist.
+     * S4.8b: the finding's photos whose stamp does not show the finding's damage type (none yet, or one it was changed from) and can
+     * have its damage section drawn again (their stamp's end and font were kept, so taken from version 6 on), in position order;
+     * empty while the finding has no damage type, or if it does not exist.
      */
-    fun photosToAddDamage(findingId: String): List<Photo> = db.runInTransaction<List<Photo>> {
-        if (findings.get(findingId)?.damageValueId == null) return@runInTransaction emptyList()
-        photos.forFinding(findingId).filter { it.stampDamageId == null && it.stampEndPx != null && it.stampFontPx != null }.sortedBy { it.position }
+    fun photosToLabel(findingId: String): List<Photo> = db.runInTransaction<List<Photo>> {
+        val damage = findings.get(findingId)?.damageValueId ?: return@runInTransaction emptyList()
+        photos.forFinding(findingId).filter { it.stampDamageId != damage && it.stampEndPx != null && it.stampFontPx != null }.sortedBy { it.position }
     }
 
     /**
-     * S4.8b: replaces photo [photoId]'s file with [jpeg], the same picture with damage [stampDamageId] added to the end of its stamp
-     * ([stampEndPx] is the stamp's new end). The new file is written under a new name first (the folder never overwrites a file), the
+     * S4.8b: replaces photo [photoId]'s file with [jpeg], the same picture with its stamp's damage section showing damage
+     * [stampDamageId] ([stampEndPx] is where the rest of the stamp's text ends, as before). The new file is written under a new name first (the folder never overwrites a file), the
      * photo's row then points at it, and only then is the old file deleted, so a failure at any point leaves the photo whole (the old
      * file, or the new one). Refuses as `addPhoto` does; `NOT_FOUND` if the photo is gone or was changed meanwhile.
      */
@@ -617,7 +618,7 @@ class Repository(
         val updated = try {
             db.runInTransaction<Boolean> {
                 val now = photos.get(photoId)
-                if (now == null || now.relPath != old.relPath || now.stampDamageId != null) return@runInTransaction false
+                if (now == null || now.relPath != old.relPath || now.stampDamageId != old.stampDamageId) return@runInTransaction false
                 photos.update(
                     now.copy(
                         relPath = relPath, width = width, height = height, bytes = jpeg.size, quality = quality, reduced = reduced,
