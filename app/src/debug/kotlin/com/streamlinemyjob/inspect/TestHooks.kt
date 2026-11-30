@@ -18,11 +18,46 @@ object TestHooks {
         setCameraPermission(null)
         useGalleryPicks(null)
         useFolderPick(null)
+        container.outsideOverride = null
+        useCsvPick(null)
+        useContactPick(null)
+        useLogoPick(null)
+        launchScreenMs(0)
+        CoordinatorApp.launchShown = false
+        com.streamlinemyjob.inspect.people.TestImportProvider.reset()
         container.hints.reset()
         container.liftCount = 0
+        container.themeDir.deleteRecursively()
         container.deleteDatabaseFile()
         container.open(seedJson, linksJson)
     }
+
+    /**
+     * Writes the theme's rows straight into `app_setting` and sets the state every screen reads (designs/stage-4-home-and-theme.md 4.10), for
+     * tests that need a theme without the Theme screen. Any theme row not in [settings] is deleted first. Not from the main thread.
+     */
+    fun setTheme(settings: com.streamlinemyjob.inspect.core.ThemeSettings) {
+        val dao = container.database().appSettingDao()
+        com.streamlinemyjob.inspect.core.ThemeSettings.KEYS.forEach { dao.delete(it) }
+        com.streamlinemyjob.inspect.core.ThemeSettings.toRows(settings).forEach { (k, v) -> dao.set(com.streamlinemyjob.inspect.data.AppSetting(k, v)) }
+        container.themeState.set(settings)
+    }
+
+    /** Makes the Theme screen's "Pick logo" take [uri] as what the photo picker returned (stage 4 design 4.3), without the system picker; null puts the real picker back. */
+    fun useLogoPick(uri: android.net.Uri?) {
+        container.logoPickOverride = uri?.let { u -> { u } }
+    }
+
+    /**
+     * Sets how long the launch screen shows on the next start, in milliseconds (designs/stage-4-home-and-theme.md 4.4, 4.10). 0 goes straight on to the home menu, still
+     * through the `launch` route. [reset] sets it back to 0 (and clears "the launch screen has been shown"), so every test starts on home without waiting.
+     */
+    fun launchScreenMs(ms: Long) {
+        container.launchScreenMs = ms
+    }
+
+    /** The running app's [androidx.navigation.NavHostController], for the screen walk (designs/stage-4-home-and-theme.md 4.10); null while no navigation is composed. */
+    fun nav(): androidx.navigation.NavHostController? = com.streamlinemyjob.inspect.ui.NavHook.current
 
     /** Closes the database and opens it again from its file. */
     fun reopen() {
@@ -81,5 +116,29 @@ object TestHooks {
     /** Makes "Pick folder" take [treeUri] without the system folder picker, which the tests do not drive (4.12); null puts the real picker back. */
     fun useFolderPick(treeUri: android.net.Uri?) {
         container.folderPickOverride = treeUri?.let { tree -> { tree } }
+    }
+
+    /** Makes Call, Text and Email record their requests instead of starting another app (4.10). Starts a new, empty record. */
+    fun recordOutside() {
+        container.outsideOverride = com.streamlinemyjob.inspect.people.RecordingOutside()
+    }
+
+    /** The recorded `(action, data)` pairs, oldest first (4.10); empty when [recordOutside] was not called. */
+    fun outsideRequests(): List<Pair<String, String>> =
+        (container.outsideOverride as? com.streamlinemyjob.inspect.people.RecordingOutside)?.requests.orEmpty()
+
+    /** Makes the recorder answer false (no app can do that) or true again (4.10). */
+    fun outsideFails(fails: Boolean) {
+        (container.outsideOverride as? com.streamlinemyjob.inspect.people.RecordingOutside)?.fails = fails
+    }
+
+    /** Makes "From a CSV file" take [uri] as what the file picker returned, without the system picker, which the tests do not drive (4.9, 4.10); null puts the real picker back. */
+    fun useCsvPick(uri: android.net.Uri?) {
+        container.csvPickOverride = uri?.let { u -> { u } }
+    }
+
+    /** Makes "From contacts" take [uri] as what the contact picker returned (4.7, 4.10); null puts the real picker back. */
+    fun useContactPick(uri: android.net.Uri?) {
+        container.contactPickOverride = uri?.let { u -> { u } }
     }
 }

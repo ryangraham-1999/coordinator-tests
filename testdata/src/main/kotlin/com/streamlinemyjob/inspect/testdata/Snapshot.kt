@@ -23,6 +23,10 @@ data class Snapshot(
     val photoFiles: Map<String, Long> = emptyMap(),
     /** Every `app_setting` row, key to value. */
     val settings: Map<String, String> = emptyMap(),
+    /** Every `person` row (stage 3 design 4.10, from S3.4). */
+    val persons: List<PersonRow> = emptyList(),
+    /** Every `action_contractor` row (stage 3 design 4.10, from S3.4). */
+    val contractors: List<ContractorRow> = emptyList(),
 ) {
     data class VehicleRow(val id: String, val regDisplay: String, val regKey: String, val createdAt: Long, val vehicleType: String = "car")
 
@@ -71,6 +75,23 @@ data class Snapshot(
         val takenAt: Long,
     )
 
+    /** A `person` row: every column (stage 3 design 4.4). */
+    data class PersonRow(
+        val id: String,
+        val name: String,
+        val nameKey: String,
+        val jobTitle: String?,
+        val does: String?,
+        val phone: String?,
+        val email: String?,
+        val internal: Boolean,
+        val createdAt: Long,
+        val updatedAt: Long,
+    )
+
+    /** An `action_contractor` row: every column (stage 3 design 4.4). */
+    data class ContractorRow(val actionValueId: String, val personId: String, val position: Int, val isDefault: Boolean)
+
     /** A `region_link` row (4.23, 4.27): [valueId] null means not linked. */
     data class RegionLinkRow(val drawingId: String, val regionId: String, val valueId: String?)
 
@@ -100,6 +121,8 @@ data class Snapshot(
             table("finding", expected.findings, actual.findings) { it.id }
             table("region_link", expected.regionLinks, actual.regionLinks) { "${it.drawingId}/${it.regionId}" }
             table("photo", expected.photos, actual.photos) { it.id }
+            table("person", expected.persons, actual.persons) { it.id }
+            table("action_contractor", expected.contractors, actual.contractors) { "${it.actionValueId}/${it.personId}" }
             for (key in (expected.photoFiles.keys + actual.photoFiles.keys).sorted()) {
                 if (out.size >= max) break
                 val x = expected.photoFiles[key]

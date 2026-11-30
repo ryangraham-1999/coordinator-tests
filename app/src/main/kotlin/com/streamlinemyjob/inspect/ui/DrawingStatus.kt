@@ -81,7 +81,7 @@ fun DrawingStatusLine(status: DrawingStatus, modifier: Modifier = Modifier) {
  * not one of the app's dependencies (4.1) and a builder does not add one.
  */
 private val WarningIcon: ImageVector = ImageVector.Builder("Warning", 24.dp, 24.dp, 24f, 24f).apply {
-    path(fill = androidx.compose.ui.graphics.SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd) {
+    path(fill = androidx.compose.ui.graphics.SolidColor(Color.Black), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd) { // colour-ok: a mask tinted by the theme (the stage 1 warning icon)
         moveTo(1f, 21f); horizontalLineToRelative(22f); lineTo(12f, 2f); close()
         moveTo(13f, 18f); horizontalLineToRelative(-2f); verticalLineToRelative(-2f); horizontalLineToRelative(2f); close()
         moveTo(13f, 14f); horizontalLineToRelative(-2f); verticalLineToRelative(-4f); horizontalLineToRelative(2f); close()

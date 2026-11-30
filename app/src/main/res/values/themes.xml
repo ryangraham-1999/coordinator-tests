@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app's window theme and Android's own start-up splash (designs/stage-4-home-and-theme.md 4.4, choice 13): a plain background in the
+  app's own light surface colour, with no icon. The night version is in values-night. The app's own colours come from the owner's theme
+  (ui/theme/AppTheme.kt), never from here; this is only the first frame before the app draws.
+-->
+<resources>
+    <style name="Theme.Coordinator" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+    </style>
+</resources>

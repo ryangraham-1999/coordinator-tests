@@ -9,12 +9,18 @@ enum class Phase(val id: String, val prerequisite: Phase?) {
     DEPS("deps", BUILD),
     UNIT("unit", ENV),
     DEVICE("device", BUILD),
-    DOCS("docs", null);
+    DOCS("docs", null),
+
+    /** The screenshots of every route (stage 4 design 4.7): run only with `--only screenshots`, never in a run without `--only`. */
+    SCREENSHOTS("screenshots", ENV);
 
     /** This phase and every phase it needs, in run order. */
     fun withPrerequisites(): Set<Phase> = generateSequence(this) { it.prerequisite }.toSet()
 
     companion object {
+        /** The phases a run without `--only` runs: all but [SCREENSHOTS]. */
+        val DEFAULT: Set<Phase> = entries.filter { it != SCREENSHOTS }.toSet()
+
         fun byId(id: String): Phase? = entries.firstOrNull { it.id == id }
     }
 }

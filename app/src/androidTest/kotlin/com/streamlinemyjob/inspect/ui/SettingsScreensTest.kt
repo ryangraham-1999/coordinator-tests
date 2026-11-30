@@ -43,6 +43,7 @@ import com.streamlinemyjob.inspect.ui.ScreenTestSupport.snapshot
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.typeInto
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForData
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForTag
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openFromHome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -139,7 +140,7 @@ class SettingsScreensTest {
     }
 
     private fun openList(listId: String) {
-        compose.click("open-settings")
+        compose.openFromHome("settings")
         compose.scrollTo("settings-scroll", "list-row:$listId")
         compose.activate("list-row:$listId")
         compose.waitForTag("list-rename")
@@ -147,7 +148,12 @@ class SettingsScreensTest {
 
     private fun toVehicles(scenario: ActivityScenario<MainActivity>) {
         while (true) {
-            if (compose.onAllNodesWithTag("open-settings").fetchSemanticsNodes().isNotEmpty()) return
+            if (compose.onAllNodesWithTag("vehicle-search").fetchSemanticsNodes().isNotEmpty()) return
+            if (compose.onAllNodesWithTag("home-tile:cars").fetchSemanticsNodes().isNotEmpty()) {
+                compose.click("home-tile:cars")
+                compose.waitForTag("vehicle-search")
+                return
+            }
             back(scenario)
             compose.waitForIdle()
         }
@@ -303,7 +309,7 @@ class SettingsScreensTest {
         val damage = repository.offeredValues(Role.DAMAGE).pick(random)
         val action = repository.offeredValues(Role.ACTION).let { if (it.isEmpty()) null else it.pick(random) }
         launch().use { scenario ->
-            compose.click("open-settings")
+            compose.openFromHome("settings")
             compose.typeInto("area-list-add-input", listName)
             compose.activate("area-list-add")
             compose.waitForData { s -> s.lists.any { it.name == listName } }
