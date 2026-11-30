@@ -460,7 +460,8 @@ class PhoneBookTest {
             assertEquals("android.intent.action.SENDTO" to "smsto:$plus$digits", TestHooks.outsideRequests()[1])
             compose.click("person-email")
             compose.waitLabelled("the email request") { TestHooks.outsideRequests().size == 3 }
-            assertEquals("android.intent.action.SENDTO" to "mailto:${withBoth.email}", TestHooks.outsideRequests()[2])
+            // 4.8: `Uri.fromParts("mailto", address, null)`, whose string form escapes the @ and +.
+            assertEquals("android.intent.action.SENDTO" to android.net.Uri.fromParts("mailto", withBoth.email, null).toString(), TestHooks.outsideRequests()[2])
             assertFalse(has("error"))
             // No app can do it: the error text, and still nothing sent by the app itself.
             TestHooks.outsideFails(true)
@@ -487,13 +488,16 @@ class PhoneBookTest {
         setUp(random, generated)
         val gen = PeopleGenerator(random)
         val rows = List(2_000) { fields(gen.next()) }
-        assertTrue(repo().importPeople(rows) is Ok)
-        assertEquals(2_000, snapshot().persons.size)
+        // `importPeople` skips a row that is a duplicate by 4.6's rule (generated emails can collide), so the book holds 2,000 or a few fewer.
+        val imported = (repo().importPeople(rows) as Ok).value
+        val total = snapshot().persons.size
+        assertEquals(imported.added, total)
+        assertTrue("2,000 generated people, $total added", total >= 1_990)
         launch().use {
             compose.waitForTag("open-people")
             val t0 = System.nanoTime()
             compose.click("open-people")
-            waitForText("people-count", PeopleText.count(2_000))
+            waitForText("people-count", PeopleText.count(total))
             val openMs = (System.nanoTime() - t0) / 1_000_000
             // A search from the middle of one person's name; the count is the one 4.3's search gives for it.
             val everyone = repo().people().map { it.entry() }
