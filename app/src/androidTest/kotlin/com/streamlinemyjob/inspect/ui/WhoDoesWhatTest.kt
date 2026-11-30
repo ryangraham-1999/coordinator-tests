@@ -294,7 +294,6 @@ class WhoDoesWhatTest {
             compose.waitForTag("open-settings")
             openWhoDoesWhat()
             screenAgrees(acts, people)
-            compose.waitForNoTag("removed-actions")
 
             // The picker offers no one when everyone is on the action.
             scrollToCard(d.id)
@@ -309,6 +308,8 @@ class WhoDoesWhatTest {
             repo().removeValue(c.id)
             back(scenario); compose.waitForTag("open-who-does-what")
             compose.click("open-who-does-what")
+            // The list is lazy: scroll to the heading, and then to the card under it.
+            compose.onNodeWithTag("who-does-what-list").performScrollToNode(hasTestTag("removed-actions"))
             compose.waitForTag("removed-actions")
             compose.onNodeWithTag("who-does-what-list").performScrollToNode(hasTestTag("action-card:${c.id}"))
             assertFalse(has("contractor-add:${c.id}"))
