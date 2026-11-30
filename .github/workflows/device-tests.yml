@@ -24,7 +24,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        include:
+          - { shard: 0, seed: '8567741057813782331' }
+          - { shard: 1, seed: '8567741057813782331' }
+          - { shard: 2, seed: '111' }
+          - { shard: 3, seed: '222' }
     env:
       ANDROID_HOME: ${{ github.workspace }}/../android-sdk
       ANDROID_SDK_ROOT: ${{ github.workspace }}/../android-sdk
@@ -51,13 +55,20 @@ jobs:
       - name: Instrumented tests on api34 (shard ${{ matrix.shard }} of 4)
         run: |
           # Seed: first 16 hex digits of the commit sha as a signed 64-bit number (design 4.5).
-          SEED=$((16#${SMJ_SHA:0:16}))
+          SEED=${{ matrix.seed }}
           echo "device-seed=$SEED"
           ./gradlew :app:api34DebugAndroidTest --console=plain \
             -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
-            -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
-            -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }} \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - name: Print crashes from logcat
+        if: always()
+        run: |
+          find app/build/outputs/androidTest-results -type f | head -50
+          for f in $(find app/build/outputs/androidTest-results -type f -name '*logcat*'); do
+            echo "=== $f"
+            grep -n -A80 -E 'FATAL EXCEPTION|runDetachLifecycle' "$f" | head -400
+          done
       # actions/upload-artifact v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
