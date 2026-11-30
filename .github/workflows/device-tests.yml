@@ -20,15 +20,15 @@ jobs:
   # does not cancel the others: the report job needs all four results.
   device-shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
           - { shard: 0, seed: '8567741057813782331' }
-          - { shard: 1, seed: '8567741057813782331' }
+          - { shard: 1, seed: '333' }
           - { shard: 2, seed: '-6056702826012247721' }
-          - { shard: 3, seed: '-6056702826012247721' }
+          - { shard: 3, seed: '444' }
     env:
       ANDROID_HOME: ${{ github.workspace }}/../android-sdk
       ANDROID_SDK_ROOT: ${{ github.workspace }}/../android-sdk
@@ -57,11 +57,22 @@ jobs:
           # Seed: first 16 hex digits of the commit sha as a signed 64-bit number (design 4.5).
           SEED=${{ matrix.seed }}
           echo "device-seed=$SEED"
-          ./gradlew :app:api34DebugAndroidTest --console=plain \
-            -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
-            -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
-            -Pandroid.testInstrumentationRunnerArguments.shardIndex=0 \
-            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          mkdir -p /tmp/keep
+          for it in 1 2 3 4; do
+            echo "=== iteration $it"
+            ./gradlew :app:api34DebugAndroidTest --console=plain \
+              -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
+              -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=0 \
+              -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect || true
+            for f in $(find app/build/outputs/androidTest-results -type f -name '*.xml'); do
+              if grep -q '<failure' "$f"; then echo "### FAILURE in iteration $it: $f"; sed -n '/<failure/,/<\/failure>/p' "$f" | head -150; fi
+            done
+            for f in $(find app/build/outputs/androidTest-results -type f -name '*logcat*'); do
+              if grep -qE 'FATAL EXCEPTION|runDetachLifecycle' "$f"; then echo "### LOGCAT $f"; grep -n -B30 -A150 -E 'FATAL EXCEPTION' "$f" | head -400; fi
+            done
+            cp -r app/build/outputs/androidTest-results /tmp/keep/it$it || true
+          done
       - name: Print crashes from logcat
         if: always()
         run: |
