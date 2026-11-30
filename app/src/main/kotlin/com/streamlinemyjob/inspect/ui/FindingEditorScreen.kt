@@ -200,6 +200,10 @@ class FindingEditorViewModel(
         if (continuation != null) saveThen(true, continuation) else save(true, saved)
     }
 
+    /** What the editor opened with (4.8): the area, damage, dot, action and note. Photos are not part of it (a photo is saved when taken). */
+    private val tracker = ChangeTracker { listOf(area, damage, dot, action, note) }
+    val guard = DiscardGuard { tracker.changed }
+
     fun load() {
         if (loaded) return
         viewModelScope.launch {
@@ -236,6 +240,7 @@ class FindingEditorViewModel(
                 note = it.note ?: ""
             }
             loaded = true
+            tracker.markOpened()
         }
     }
 
@@ -345,6 +350,8 @@ class FindingEditorViewModel(
             }
             when (result) {
                 is Ok -> {
+                    // Saved: the screen stays open for "Take photo" and "Add from gallery", and then holds what is stored (nothing to discard).
+                    tracker.markOpened()
                     sameAreaQuestion = null
                     afterSave = null
                     saved(result.value)
@@ -447,6 +454,7 @@ fun FindingEditorScreen(
     }
     ScreenFrame(
         title = if (findingId == null) "New finding" else "Edit finding",
+        guard = vm.guard,
         actions = {
             if (findingId != null) {
                 TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("finding-delete")) { Text("Delete") }

@@ -73,9 +73,15 @@ class PersonFormViewModel(
 
     private var loaded = false
 
+    /** What the form opened with (4.8): a new person's contact prefill counts as opened with; an edit's own details. */
+    private val tracker = ChangeTracker { listOf(name, title, does, phone, email, internal, ticked) }
+    val guard = DiscardGuard { tracker.changed }
+
     fun load() {
         if (loaded) return
         loaded = true
+        // A new person has nothing to wait for (what the form opened with is the prefill); an edit opens with the stored person.
+        if (personId == null) tracker.markOpened()
         viewModelScope.launch {
             val data = io {
                 val repository = container.repository()
@@ -93,6 +99,7 @@ class PersonFormViewModel(
                 internal = p.internal
             }
             ticked = data.third
+            if (personId != null) tracker.markOpened()
         }
     }
 
@@ -162,7 +169,7 @@ fun PersonFormScreen(
 ) {
     val vm: PersonFormViewModel = viewModel { PersonFormViewModel(container, personId, prefillName, prefillPhone) }
     LaunchedEffect(Unit) { vm.load() }
-    ScreenFrame(title = if (personId == null) "Add person" else "Edit person") {
+    ScreenFrame(title = if (personId == null) "Add person" else "Edit person", guard = vm.guard) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ErrorText(vm.error)
             Field("person-name", "Name", vm.name, { vm.name = it }, vm.problems[PersonField.NAME], KeyboardType.Text, KeyboardCapitalization.Words)

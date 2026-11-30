@@ -62,14 +62,23 @@ class InspectionFormViewModel(
 
     private var loaded = false
 
+    /** What the form opened with (4.8): today's date and no mileage for a new inspection, the inspection's own for an edit. */
+    private val tracker = ChangeTracker { listOf(date, mileage) }
+    val guard = DiscardGuard { tracker.changed }
+
     fun load() {
-        if (loaded || inspectionId == null) return
+        if (loaded) return
         loaded = true
+        if (inspectionId == null) {
+            tracker.markOpened()
+            return
+        }
         viewModelScope.launch {
             io { container.repository().inspection(inspectionId) }?.let {
                 date = Dates.format(Dates.fromStored(it.date))
                 mileage = it.mileage.toString()
             }
+            tracker.markOpened()
         }
     }
 
@@ -122,7 +131,7 @@ fun InspectionFormScreen(container: AppContainer, vehicleId: String, inspectionI
     val vm: InspectionFormViewModel = viewModel { InspectionFormViewModel(container, vehicleId, inspectionId) }
     LaunchedEffect(Unit) { vm.load() }
     var picking by remember { mutableStateOf(false) }
-    ScreenFrame(title = if (inspectionId == null) "New inspection" else "Edit inspection") {
+    ScreenFrame(title = if (inspectionId == null) "New inspection" else "Edit inspection", guard = vm.guard) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = vm.date,

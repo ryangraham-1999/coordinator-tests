@@ -37,11 +37,20 @@ class VehicleFormViewModel(private val container: AppContainer, private val vehi
 
     private var loaded = false
 
+    /** What the form opened with (4.8): empty for a new car, the car's reg for an edit. */
+    private val tracker = ChangeTracker { reg }
+    val guard = DiscardGuard { tracker.changed }
+
     fun load() {
-        if (loaded || vehicleId == null) return
+        if (loaded) return
         loaded = true
+        if (vehicleId == null) {
+            tracker.markOpened()
+            return
+        }
         viewModelScope.launch {
             io { container.repository().vehicle(vehicleId) }?.let { reg = it.regDisplay }
+            tracker.markOpened()
         }
     }
 
@@ -71,7 +80,7 @@ class VehicleFormViewModel(private val container: AppContainer, private val vehi
 fun VehicleFormScreen(container: AppContainer, vehicleId: String?, saved: (String) -> Unit, openExisting: (String) -> Unit) {
     val vm: VehicleFormViewModel = viewModel { VehicleFormViewModel(container, vehicleId) }
     LaunchedEffect(Unit) { vm.load() }
-    ScreenFrame(title = if (vehicleId == null) "New vehicle" else "Edit reg") {
+    ScreenFrame(title = if (vehicleId == null) "New vehicle" else "Edit reg", guard = vm.guard) {
         OutlinedTextField(
             value = vm.reg,
             onValueChange = { vm.reg = it },

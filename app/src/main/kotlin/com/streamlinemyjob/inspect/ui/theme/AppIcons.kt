@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 /**
  * The app's icons as `ImageVector`s drawn in code (designs/stage-4-home-and-theme.md 4.1, 4.9 T2): Material's shapes, no icon library. Each is a black
  * mask that `Icon` tints with the colour it is given. S4.6 adds the five the home menu needs (car, people, settings, search, clear);
- * the later steps add the rest of T2's list.
+ * S4.7 adds back, home and more; the later steps add the rest of T2's list.
  */
 object AppIcons {
     private fun icon(name: String, pathData: String): ImageVector =
@@ -60,5 +60,18 @@ object AppIcons {
 
     val Clear: ImageVector by lazy {
         icon("Clear", "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z")
+    }
+
+    val Back: ImageVector by lazy { icon("Back", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z") }
+
+    val Home: ImageVector by lazy { icon("Home", "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z") }
+
+    val More: ImageVector by lazy {
+        icon(
+            "More",
+            "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2z" +
+                "M12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z" +
+                "M12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+        )
     }
 }
