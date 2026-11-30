@@ -5,13 +5,14 @@ import android.net.Uri
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.streamlinemyjob.inspect.TestHooks
 import com.streamlinemyjob.inspect.core.ThemeColours
 import com.streamlinemyjob.inspect.core.ThemeMode
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.container
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.launch
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.reset
@@ -37,6 +38,7 @@ class ThemeScreenTest {
         TestHooks.setTheme(com.streamlinemyjob.inspect.core.ThemeSettings(mode = ThemeMode.LIGHT))
         launch()
         compose.click("open-settings")
+        compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("open-theme"))
         compose.click("open-theme")
         compose.waitForTag("theme-preview")
     }
@@ -47,14 +49,14 @@ class ThemeScreenTest {
 
     private fun topBarIs(colour: Int) {
         compose.waitForIdle()
-        val failures = LookCheck.run(compose, colour).filter { it.check == LookCheck.COLOUR }
-        assertEquals(emptyList<LookCheck.Failure>(), failures)
+        // The bar is redrawn a frame after the state changes: wait for it rather than judge one frame.
+        compose.waitLabelled("top bar ${ThemeColours.formatHex(colour)}") { LookCheck.run(compose, colour).none { it.check == LookCheck.COLOUR } }
     }
 
     @Test fun eachSwatchChangesTheTopBarAtOnce() {
         open()
         for ((_, colour) in ThemeColours.Swatches) {
-            compose.click("theme-primary-swatch:${ThemeColours.formatHex(colour)}")
+            compose.activate("theme-primary-swatch:${ThemeColours.formatHex(colour)}")
             waitPrimary(colour)
             topBarIs(colour)
         }
@@ -63,12 +65,12 @@ class ThemeScreenTest {
     @Test fun aTypedHexAndATypedRgbCodeChangeTheTopBar() {
         open()
         compose.typeInto("theme-primary-hex", "2e7d32")
-        compose.click("theme-primary-hex-use")
+        compose.activate("theme-primary-hex-use")
         waitPrimary(0x2E7D32)
         topBarIs(0x2E7D32)
         compose.waitForTag("theme-primary-custom:#2E7D32").assertExists()
         compose.typeInto("theme-primary-hex", "170, 20, 90")
-        compose.click("theme-primary-hex-use")
+        compose.activate("theme-primary-hex-use")
         waitPrimary(0xAA145A)
         topBarIs(0xAA145A)
         // two colours that are not swatches are now "Your colours", newest first
@@ -79,17 +81,17 @@ class ThemeScreenTest {
         open()
         val before = primary()
         compose.typeInto("theme-primary-hex", "#12345")
-        compose.click("theme-primary-hex-use")
+        compose.activate("theme-primary-hex-use")
         compose.waitForTag("theme-primary-hex-error")
         assertEquals(before, primary())
     }
 
     @Test fun aColourFromThePickerChangesTheTopBar() {
         open()
-        compose.click("theme-secondary-picker")
+        compose.activate("theme-secondary-picker")
         compose.waitForTag("colour-picker")
         compose.typeInto("colour-picker-input", "#7B1FA2")
-        compose.click("confirm")
+        compose.activate("confirm")
         compose.waitForNoTag("colour-picker")
         compose.waitLabelled("secondary set") { container.themeState.settings.secondary == 0x7B1FA2 }
         assertTrue(0x7B1FA2 in container.themeState.settings.custom)
@@ -97,18 +99,18 @@ class ThemeScreenTest {
 
     @Test fun anAdjustedColourSaysSo() {
         open()
-        compose.click("theme-primary-swatch:#1565C0")
+        compose.activate("theme-primary-swatch:#1565C0")
         waitPrimary(0x1565C0)
         compose.waitForTag("theme-primary-adjusted-light")
         compose.waitForTag("theme-primary-adjusted-dark")
         // Amber: darker text shade in light mode, none in dark mode
         compose.typeInto("theme-primary-hex", "#FBC02D")
-        compose.click("theme-primary-hex-use")
+        compose.activate("theme-primary-hex-use")
         waitPrimary(0xFBC02D)
         compose.waitForTag("theme-primary-adjusted-light")
         compose.waitForNoTag("theme-primary-adjusted-dark")
         // Slate: no adjustment in light mode
-        compose.click("theme-primary-swatch:#37474F")
+        compose.activate("theme-primary-swatch:#37474F")
         waitPrimary(0x37474F)
         compose.waitForNoTag("theme-primary-adjusted-light")
     }
@@ -116,22 +118,22 @@ class ThemeScreenTest {
     @Test fun companyNameSaveRefusesTooLongAndClears() {
         open()
         compose.typeInto("theme-company", "  Shelbourne   Motors ")
-        compose.click("theme-company-save")
+        compose.activate("theme-company-save")
         compose.waitLabelled("company saved") { container.themeState.settings.company == "Shelbourne Motors" }
         compose.typeInto("theme-company", "x".repeat(41))
-        compose.click("theme-company-save")
+        compose.activate("theme-company-save")
         compose.waitForTag("theme-company-error")
         assertEquals("Shelbourne Motors", container.themeState.settings.company)
         compose.typeInto("theme-company", "")
-        compose.click("theme-company-save")
+        compose.activate("theme-company-save")
         compose.waitLabelled("company cleared") { container.themeState.settings.company == null }
     }
 
     @Test fun modeChipsSwitchTheMode() {
         open()
-        compose.click("theme-mode-dark")
+        compose.activate("theme-mode-dark")
         compose.waitLabelled("dark") { container.themeState.settings.mode == ThemeMode.DARK }
-        compose.click("theme-mode-system")
+        compose.activate("theme-mode-system")
         compose.waitLabelled("system") { container.themeState.settings.mode == ThemeMode.SYSTEM }
     }
 
@@ -142,27 +144,27 @@ class ThemeScreenTest {
         val bitmap = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF2E7D32.toInt()) }
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         TestHooks.useLogoPick(Uri.fromFile(file))
-        compose.click("theme-logo-pick")
+        compose.activate("theme-logo-pick")
         compose.waitLabelled("logo set") { container.themeState.settings.logo != null }
         val name = container.themeState.settings.logo!!
         assertTrue(File(container.themeDir, name).isFile)
-        compose.click("theme-logo-default")
+        compose.activate("theme-logo-default")
         compose.waitLabelled("logo cleared") { container.themeState.settings.logo == null }
         assertTrue(container.themeDir.list().isNullOrEmpty())
         // a broken picture shows its refusal and changes nothing
         val junk = File(dir, "junk.png").also { it.writeBytes(ByteArray(2000) { i -> (i * 7).toByte() }) }
         TestHooks.useLogoPick(Uri.fromFile(junk))
-        compose.click("theme-logo-pick")
+        compose.activate("theme-logo-pick")
         compose.waitForTag("theme-logo-error")
         assertEquals(null, container.themeState.settings.logo)
     }
 
     @Test fun resetPutsEverythingBack() {
         open()
-        compose.click("theme-primary-swatch:#C62828")
+        compose.activate("theme-primary-swatch:#C62828")
         waitPrimary(0xC62828)
-        compose.click("theme-reset")
-        compose.click("confirm")
+        compose.activate("theme-reset")
+        compose.activate("confirm")
         compose.waitLabelled("reset") { primary() == ThemeColours.DEFAULT_PRIMARY }
         assertEquals(com.streamlinemyjob.inspect.core.ThemeSettings(), container.themeState.settings)
     }

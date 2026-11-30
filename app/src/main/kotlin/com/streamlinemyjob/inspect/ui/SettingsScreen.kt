@@ -129,15 +129,6 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
         }
         ErrorText(vm.error)
         LazyColumn(Modifier.fillMaxWidth().testTag("settings-scroll")) {
-            item(key = "theme") {
-                Row(Modifier.fillMaxWidth().clickable { openTheme() }.padding(vertical = 12.dp).testTag("open-theme")) {
-                    Column {
-                        Text("Theme", style = MaterialTheme.typography.titleMedium)
-                        Text("Logo, company name, colours, light or dark", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                HorizontalDivider()
-            }
             items(vm.lists, key = { it.id }) { list ->
                 Row(Modifier.fillMaxWidth().clickable { openList(list.id) }.padding(vertical = 12.dp).testTag("list-row:${list.id}")) {
                     Column {
@@ -161,6 +152,16 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                     Column {
                         Text("Who does what", style = MaterialTheme.typography.titleMedium)
                         Text("Which people do each job", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                HorizontalDivider()
+            }
+            // Last, so the rows above stay where stage 1-3 tests find them; S4.8's T8 moves it to the "Look" section.
+            item(key = "theme") {
+                Row(Modifier.fillMaxWidth().clickable { openTheme() }.padding(vertical = 12.dp).testTag("open-theme")) {
+                    Column {
+                        Text("Theme", style = MaterialTheme.typography.titleMedium)
+                        Text("Logo, company name, colours, light or dark", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 HorizontalDivider()
