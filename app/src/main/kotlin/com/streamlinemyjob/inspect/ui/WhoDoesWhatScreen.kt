@@ -128,7 +128,7 @@ class WhoDoesWhatViewModel(private val container: AppContainer) : ViewModel() {
                 done to ((done as? Ok)?.value?.let { PeopleText.promotionLines(container, listOf(it)) } ?: emptyList())
             }
             when (done) {
-                is Ok -> { error = null; notes = lines }
+                is Ok -> { error = null; notes = emptyList() }
                 is Refused -> error = Messages.forCode(done.code, done.detail)
             }
             reload()
