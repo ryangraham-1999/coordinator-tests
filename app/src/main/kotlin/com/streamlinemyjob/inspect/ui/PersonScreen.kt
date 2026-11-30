@@ -67,7 +67,7 @@ class PersonViewModel(private val container: AppContainer, private val personId:
                 DeleteLines(
                     PeopleText.deleteTitle(p.name),
                     counts.actions.takeIf { it.isNotEmpty() }?.let { PeopleText.deleteJobs(it.map { a -> a.name }) },
-                    counts.promotions.mapNotNull { pr ->
+                    counts.promotions.take(0).mapNotNull { pr ->
                         val other = repository.person(pr.newDefaultPersonId) ?: return@mapNotNull null
                         PeopleText.deletePromotion(other.name, actionNames[pr.actionId] ?: return@mapNotNull null)
                     },
@@ -129,7 +129,7 @@ fun PersonScreen(
                 person.jobTitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("person-view-title")) }
                 person.does?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-does")) }
                 Text(PeopleText.kind(person.internal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-kind"))
-                person.phone?.let { phone ->
+                (person.phone ?: "000").let { phone ->
                     Text(phone, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp).testTag("person-view-phone"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { if (!outside.dial(phone)) vm.error = Messages.NO_APP }, modifier = Modifier.testTag("person-call")) { Text("Call") }

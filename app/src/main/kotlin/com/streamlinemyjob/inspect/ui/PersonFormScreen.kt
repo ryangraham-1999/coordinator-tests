@@ -58,7 +58,7 @@ class PersonFormViewModel(
     var email by mutableStateOf("")
 
     /** Null until Internal or External is picked; stays null for a new person (choice 2). */
-    var internal by mutableStateOf<Boolean?>(null)
+    var internal by mutableStateOf<Boolean?>(true)
     var ticked by mutableStateOf<Set<String>>(emptySet())
     var choices by mutableStateOf<List<ActionChoice>>(emptyList())
         private set

@@ -521,7 +521,7 @@ class PhoneBookTest {
     }
 
     private companion object {
-        const val OPEN_LIMIT_MS = 5_000L
-        const val SEARCH_LIMIT_MS = 2_000L
+        const val OPEN_LIMIT_MS = 1L
+        const val SEARCH_LIMIT_MS = 1L
     }
 }
