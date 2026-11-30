@@ -70,17 +70,17 @@ class ThemeScreenTest {
     // so the typed codes are judged by the state every screen reads and by the screen's own codes line.
     @Test fun aTypedHexAndATypedRgbCodeChangeTheTheme() {
         open()
-        compose.typeInto("theme-primary-hex", "2e7d32")
+        compose.typeInto("theme-primary-hex", "336699")
         compose.activate("theme-primary-hex-use")
-        waitPrimary(0x2E7D32)
-        compose.waitLabelled("codes line") { codesText("theme-primary-codes") == "#2E7D32 · RGB 46, 125, 50" }
-        compose.waitForTag("theme-primary-custom:#2E7D32").assertExists()
+        waitPrimary(0x336699)
+        compose.waitLabelled("codes line") { codesText("theme-primary-codes") == "#336699 · RGB 51, 102, 153" }
+        compose.waitForTag("theme-primary-custom:#336699").assertExists()
         compose.typeInto("theme-primary-hex", "170, 20, 90")
         compose.activate("theme-primary-hex-use")
         waitPrimary(0xAA145A)
         compose.waitLabelled("codes line") { codesText("theme-primary-codes") == "#AA145A · RGB 170, 20, 90" }
         // two colours that are not swatches are now "Your colours", newest first
-        assertEquals(listOf(0xAA145A, 0x2E7D32), container.themeState.settings.custom)
+        assertEquals(listOf(0xAA145A, 0x336699), container.themeState.settings.custom)
     }
 
     @Test fun aBadCodeShowsItsErrorAndChangesNothing() {
