@@ -40,7 +40,10 @@ object DataGenerator {
      * Writes through [port] and returns the expected snapshot. [start] is the time of write 0; write k
      * (refused ones included) happens at `start + k` milliseconds. With a [drawing] (4.26, from S1.27), each
      * finding whose area value is linked from at least one region and is offered gets, with probability 0.5, a
-     * dot at a [PointSampler] point of one of those regions; without one, no finding has a dot.
+     * dot at a [PointSampler] point of one of those regions; without one, no finding has a dot. To make sure a
+     * run with a drawing and at least one linked area has dots, the first pass gives the linked areas a finding
+     * first, and the first finding on a linked area always gets a dot (before this, a seed with many area values
+     * and few findings could land every finding on an unlinked area and make no dot at all).
      */
     fun generate(
         random: Random, port: RepositoryPort, findings: Int, start: Instant, drawing: Drawing? = null, photos: Boolean = false,
@@ -109,7 +112,7 @@ object DataGenerator {
             val vehicleCount = maxOf(1, n / 5)
             val regs = planRegs(vehicleCount, before.vehicles.map { it.regKey }.toHashSet())
             val inspections = planInspections(vehicleCount, today)
-            val planned = planFindings(inspections, areas, damages, actions)
+            val planned = planFindings(inspections, areas, damages, actions, regionsOf.keys)
 
             // ---- Writes ----
             val newVehicles = ArrayList<Snapshot.VehicleRow>()
@@ -140,6 +143,7 @@ object DataGenerator {
             }
 
             val usedAreas = HashMap<Int, MutableSet<String>>()
+            var firstDotMade = false
             for ((k, f) in planned.withIndex()) {
                 val inspectionId = inspectionIds[f.inspection]
                 val p = inspections[f.inspection]
@@ -148,7 +152,8 @@ object DataGenerator {
                 val what = "finding ${k + 1} (inspection ${p.index + 1} of vehicle ${newVehicles[p.vehicle].regDisplay}, " +
                     "inspection id $inspectionId, area ${f.area.name})"
                 val actionId = f.action?.id
-                val dot = dotFor(f.area.id, regionsOf)
+                val dot = dotFor(f.area.id, regionsOf, force = !firstDotMade)
+                if (dot != null) firstDotMade = true
                 val choice = if (f.action != null) ActionChoice.Value(f.action.id) else if (f.noAction) ActionChoice.NoAction else ActionChoice.NotChosen
                 if (sameArea) {
                     expectRefused(
@@ -250,10 +255,10 @@ object DataGenerator {
         }
 
         /** About half of the findings on a linked, offered area get a dot on one of its regions (4.26). */
-        private fun dotFor(areaId: String, regionsOf: Map<String, List<String>>): PortDot? {
+        private fun dotFor(areaId: String, regionsOf: Map<String, List<String>>, force: Boolean): PortDot? {
             val d = drawing ?: return null
             val regions = regionsOf[areaId] ?: return null
-            if (random.nextInt(2) != 0) return null
+            if (!force && random.nextInt(2) != 0) return null
             val region = regions[random.nextInt(regions.size)]
             val p = PointSampler.inside(random, d, region)
             return PortDot(p.x / d.width, p.y / d.height)
@@ -334,12 +339,12 @@ object DataGenerator {
 
         /**
          * Exactly n findings, 0 to 10 per inspection. The first pass gives every offered area, damage
-         * and action value a finding; then random picks, about one in ten with "No action" and one in ten not chosen yet and about
+         * and action value a finding (areas linked from a region first); then random picks, about one in ten with "No action" and one in ten not chosen yet and about
          * one in twenty on an area already used in the same inspection.
          */
         private fun planFindings(
             inspections: List<PlannedInspection>, areas: List<Snapshot.ValueRow>,
-            damages: List<Snapshot.ValueRow>, actions: List<Snapshot.ValueRow>,
+            damages: List<Snapshot.ValueRow>, actions: List<Snapshot.ValueRow>, linkedAreaIds: Set<String>,
         ): List<PlannedFinding> {
             val perInspection = IntArray(inspections.size)
             val open = inspections.indices.toMutableList()
@@ -350,7 +355,9 @@ object DataGenerator {
                 if (perInspection[i] == FINDINGS_PER_INSPECTION_MAX) open.removeAt(at)
             }
 
-            val areaQueue = ArrayDeque(areas.shuffled(random))
+            // Linked areas first, so a short run still has findings that can get dots.
+            val (linkedAreas, otherAreas) = areas.partition { it.id in linkedAreaIds }
+            val areaQueue = ArrayDeque(linkedAreas.shuffled(random) + otherAreas.shuffled(random))
             val damageQueue = ArrayDeque(damages.shuffled(random))
             val actionQueue = ArrayDeque(actions.shuffled(random))
             val out = ArrayList<PlannedFinding>(n)

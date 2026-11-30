@@ -125,8 +125,8 @@ class DataCheckTest {
 
     @Test
     fun thereIsAPlantForEveryCode() = assertEquals(
-        // The photo codes compare rows with the photo folder; `PhotoDataTest` plants those (stage 2 design 4.6).
-        DataCheck.ALL.toSet() - DataCheck.PHOTO_CODES.toSet(), plants.keys,
+        // The photo codes compare rows with the photo folder; `PhotoDataTest` plants those (stage 2 design 4.6); `PersonDataTest` plants the person ones (stage 3 design 4.5).
+        DataCheck.ALL.toSet() - DataCheck.PHOTO_CODES.toSet() - DataCheck.PERSON_CODES.toSet(), plants.keys,
     )
 
     @Test fun roleCount() = plantedAlone(DataCheck.IC_ROLE_COUNT, plants.getValue(DataCheck.IC_ROLE_COUNT))
