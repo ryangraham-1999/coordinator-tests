@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The words that change with a count ("1 person", "2 people"). This is the one place to edit them
+  (S3.8 choice 2): change the text here and nothing else. `%d` is the number. The app's other
+  screen words are still in the Kotlin files (stage 4 may move them).
+-->
+<resources>
+    <!-- Phone book count line and the jobs count (4.9). -->
+    <plurals name="people_count">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
+    <plurals name="jobs_count">
+        <item quantity="one">%d job</item>
+        <item quantity="other">%d jobs</item>
+    </plurals>
+    <!-- Who does what: the line above the list. -->
+    <plurals name="actions_with_no_one">
+        <item quantity="one">%d action has no one yet</item>
+        <item quantity="other">%d actions have no one yet</item>
+    </plurals>
+    <!-- Import preview and the line after an import (4.6, 4.9). -->
+    <plurals name="import_to_add">
+        <item quantity="one">%d person to add</item>
+        <item quantity="other">%d people to add</item>
+    </plurals>
+    <plurals name="import_rows_skipped">
+        <item quantity="one">%d row skipped</item>
+        <item quantity="other">%d rows skipped</item>
+    </plurals>
+    <plurals name="import_mark_as">
+        <item quantity="one">Mark these %d person as:</item>
+        <item quantity="other">Mark these %d people as:</item>
+    </plurals>
+    <plurals name="import_confirm">
+        <item quantity="one">Import %d person</item>
+        <item quantity="other">Import %d people</item>
+    </plurals>
+    <plurals name="import_added">
+        <item quantity="one">%d person added.</item>
+        <item quantity="other">%d people added.</item>
+    </plurals>
+</resources>

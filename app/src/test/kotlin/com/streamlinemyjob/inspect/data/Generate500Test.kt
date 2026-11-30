@@ -68,7 +68,10 @@ class Generate500Test {
         Snapshot.assertSame(r.expected, r.actual, "500-findings snapshot read back differs from the generator's")
         assertEquals(N, r.actual.findings.size)
         val fs = r.actual.findings
-        assertTrue("no finding with an action", fs.any { it.actionValueId != null })
+        // A generated seed may have an empty action list (one in sixty-one do): then no finding can have an action.
+        val offeredActions = r.actual.values.count { v -> !v.removed && r.actual.lists.first { it.id == v.listId }.let { it.role == Role.ACTION && !it.removed } }
+        if (offeredActions > 0) assertTrue("no finding with an action", fs.any { it.actionValueId != null })
+        else assertTrue("an empty action list but a finding has an action", fs.all { it.actionValueId == null })
         assertTrue("no finding chosen as \"No action\"", fs.any { it.actionValueId == null && it.noAction })
         assertTrue("no finding with the action not chosen yet", fs.any { it.actionValueId == null && !it.noAction })
         assertTrue(
@@ -107,6 +110,16 @@ class Generate500Test {
             assertTrue("every region is not linked", r.actual.regionLinks.all { it.valueId == null })
             checkDots(r, expectDots = false)
             assertTrue("no dots", r.actual.findings.all { it.dotX == null })
+        }
+    }
+
+    /** Overnight finding, 30 Nov (seed 1796000306638): a seed with an empty action list must pass the run's checks. */
+    @Test
+    fun generatedSeedWithAnEmptyActionList() {
+        val r = run500(SeedGenerator.generate(random, ConfirmedSeed.listNames, SeedGenerator.Extreme.EMPTY_ACTION_LIST))
+        r.t.use {
+            checkRun(r)
+            assertTrue("a finding has an action", r.actual.findings.all { it.actionValueId == null })
         }
     }
 

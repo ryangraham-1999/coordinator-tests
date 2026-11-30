@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dark start-up background (designs/stage-4-home-and-theme.md 4.4): the app's dark surface. -->
+<resources>
+    <color name="splash_background">#121316</color>
+</resources>

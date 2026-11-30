@@ -36,5 +36,9 @@ fun Snapshot.Companion.read(db: AppDatabase, folder: PhotoFolder? = null): Snaps
         },
         photoFiles = folder?.list()?.associate { it.relPath to it.length } ?: emptyMap(),
         settings = db.appSettingDao().all().associate { it.key to it.value },
+        persons = db.personDao().all().map {
+            Snapshot.PersonRow(it.id, it.name, it.nameKey, it.jobTitle, it.does, it.phone, it.email, it.internal, it.createdAt, it.updatedAt)
+        },
+        contractors = db.contractorDao().all().map { Snapshot.ContractorRow(it.actionValueId, it.personId, it.position, it.isDefault) },
     )
 }

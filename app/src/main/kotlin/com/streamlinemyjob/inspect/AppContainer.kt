@@ -30,6 +30,12 @@ class CoordinatorApp : Application() {
         /** The running app, for the debug build's test hooks. */
         lateinit var current: CoordinatorApp
             private set
+
+        /**
+         * True once the launch screen has been shown in this run of the app (designs/stage-4-home-and-theme.md 4.4): `MainActivity` shows it
+         * only on a fresh start, so a recreated or resumed activity goes straight to the home menu. The debug build's `TestHooks.reset` clears it.
+         */
+        @Volatile var launchShown: Boolean = false
     }
 }
 
@@ -44,6 +50,55 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     private val appContext: Context = context.applicationContext
     private var db: AppDatabase? = null
     private var repo: Repository? = null
+
+    /** The theme every screen reads (stage 4 design 4.2, 4.5); the Repository's theme calls and [open] set it. */
+    val themeState: com.streamlinemyjob.inspect.ui.theme.ThemeState = com.streamlinemyjob.inspect.ui.theme.ThemeState()
+
+    /**
+     * How long the launch screen shows, in milliseconds (stage 4 design 4.4: 1,500). The debug build's `TestHooks.launchScreenMs` sets it;
+     * 0 means go straight on to the home menu (still through the `launch` route).
+     */
+    @Volatile var launchScreenMs: Long = com.streamlinemyjob.inspect.ui.LAUNCH_MS
+
+    /** The mode last given to Android's UI mode manager, so it is told again only when it changes. */
+    private var nightModeApplied: com.streamlinemyjob.inspect.core.ThemeMode? = null
+
+    /**
+     * Tells Android the app's light/dark choice (`UiModeManager.setApplicationNightMode`, stage 4 design 4.4), so the next start's splash follows it.
+     * The app's own colours never depend on this: they come from the stored mode.
+     */
+    private fun applyNightMode(mode: com.streamlinemyjob.inspect.core.ThemeMode) {
+        if (nightModeApplied == mode) return
+        nightModeApplied = mode
+        try {
+            val manager = appContext.getSystemService(android.app.UiModeManager::class.java) ?: return
+            manager.setApplicationNightMode(
+                when (mode) {
+                    com.streamlinemyjob.inspect.core.ThemeMode.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
+                    com.streamlinemyjob.inspect.core.ThemeMode.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
+                    com.streamlinemyjob.inspect.core.ThemeMode.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
+                },
+            )
+        } catch (e: RuntimeException) {
+            // the splash then follows the phone, which is only the first fraction of a second
+        }
+    }
+
+    private fun themeChanged(settings: com.streamlinemyjob.inspect.core.ThemeSettings) {
+        themeState.set(settings)
+        applyNightMode(settings.mode)
+    }
+
+    /** The logo file's keeper (stage 4 design 4.3). */
+    val logoStore: com.streamlinemyjob.inspect.theme.LogoStore by lazy {
+        com.streamlinemyjob.inspect.theme.LogoStore(themeDir, appContext.contentResolver, ::repository)
+    }
+
+    /** Debug only: what the next "Pick logo" returns instead of the system photo picker (`TestHooks.useLogoPick`); null means the real picker. */
+    @Volatile var logoPickOverride: (() -> android.net.Uri?)? = null
+
+    /** `filesDir/theme/`: where the logo file lives (stage 4 design 4.3). */
+    val themeDir: java.io.File get() = java.io.File(appContext.filesDir, "theme")
 
     /** The bundled drawing (4.20), read once. */
     val drawing: Drawing by lazy { BundledDrawing.parseDrawing(BundledDrawing.drawingText(appContext)) }
@@ -68,6 +123,23 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     /** Debug hook (4.12): the tree the folder screen "picks" when set, in place of the system folder picker (null = the real picker). */
     @Volatile var folderPickOverride: (() -> android.net.Uri)? = null
 
+    /**
+     * Debug hook (stage 3 design 4.8, 4.10): when set, the phone book's Call, Text and Email go here instead of to another app
+     * (null = the real [com.streamlinemyjob.inspect.people.AndroidOutside] on the screen's activity).
+     */
+    @Volatile var outsideOverride: com.streamlinemyjob.inspect.people.Outside? = null
+
+    /** What Call, Text and Email use on a screen whose context is [context]. */
+    fun outside(context: Context): com.streamlinemyjob.inspect.people.Outside =
+        outsideOverride ?: com.streamlinemyjob.inspect.people.AndroidOutside(context)
+
+    /**
+     * Debug hooks (stage 3 design 4.7, 4.10): the Uri the CSV file picker / the contact picker "returns" when set, so the tests need not
+     * drive the system pickers (null = the real picker). A hook that returns null stands for a picker that was cancelled.
+     */
+    @Volatile var csvPickOverride: (() -> android.net.Uri?)? = null
+    @Volatile var contactPickOverride: (() -> android.net.Uri?)? = null
+
     @Volatile var galleryPickOverride: (() -> List<android.net.Uri>)? = null
 
     /** Free space in the photo folder's volume, or the hook's figure. */
@@ -81,7 +153,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     @Synchronized
     fun repository(): Repository {
         val current = database()
-        return repo ?: Repository(current, clock, drawing, photoFolder).also { repo = it }
+        return repo ?: Repository(current, clock, drawing, photoFolder, themeDir, ::themeChanged).also { repo = it }
     }
 
     /**
@@ -104,6 +176,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
         RegionLinkLoader.run(opened, drawing, links)
         db = opened
         repo = null
+        themeChanged(com.streamlinemyjob.inspect.core.ThemeSettings.from(opened.appSettingDao().all().associate { it.key to it.value }).settings)
         sweepParts()
         return opened
     }

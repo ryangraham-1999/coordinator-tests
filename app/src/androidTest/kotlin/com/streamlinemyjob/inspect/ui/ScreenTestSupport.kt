@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -53,8 +54,50 @@ object ScreenTestSupport {
         TestHooks.reset(SeedLoader.bundledSeed(InstrumentationRegistry.getInstrumentation().targetContext))
     }
 
-    /** Launches the app on the database as it is. */
-    fun launch(): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
+    /**
+     * Launches the app on the database as it is and lands on the car list (designs/stage-4-home-and-theme.md 4.10): the app starts through the
+     * launch screen (0 ms in tests) on the home menu, then the car list opens as the Cars button opens it (`navigate(vehicles)`, so Back
+     * goes to home). The helper has no compose rule to tap with, so it uses the navigation hook; `HomeMenuTest` taps the real button.
+     */
+    fun launch(): ActivityScenario<MainActivity> {
+        val scenario = launchHome()
+        val nav = homeNav()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { nav.navigate(Routes.VEHICLES) }
+        return scenario
+    }
+
+    /** Launches the app and stops on the home menu (4.10). */
+    fun launchHome(): ActivityScenario<MainActivity> {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        homeNav()
+        return scenario
+    }
+
+    /** Waits until the app's navigation is on the home menu and returns it. */
+    private fun homeNav(): androidx.navigation.NavHostController {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val deadline = System.nanoTime() + WAIT_MS * 1_000_000
+        while (System.nanoTime() < deadline) {
+            instrumentation.waitForIdleSync()
+            val nav = TestHooks.nav()
+            var route: String? = null
+            if (nav != null) instrumentation.runOnMainSync { route = nav.currentDestination?.route }
+            if (nav != null && route == Routes.HOME) return nav
+        }
+        throw AssertionError("timed out waiting for the home menu")
+    }
+
+    /**
+     * Opens the home menu's button [item] (`settings` or `people`), as a test does that was on the car list or on the home menu: the phone's
+     * Back from the car list goes home, then the button is tapped (4.10: the tests' only change is how they reach a screen).
+     */
+    fun ComposeTestRule.openFromHome(item: String) {
+        if (onAllNodes(androidx.compose.ui.test.hasTestTag("home-tile:$item")).fetchSemanticsNodes().isEmpty()) {
+            val nav = TestHooks.nav() ?: throw AssertionError("no navigation to go home with")
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { nav.popBackStack(Routes.HOME, false) }
+        }
+        click("home-tile:$item")
+    }
 
     /**
      * `waitUntil` that says what it was waiting for and which test tags were on screen when it gave up (a bare
@@ -75,6 +118,22 @@ object ScreenTestSupport {
     fun ComposeTestRule.waitForTag(tag: String): SemanticsNodeInteraction {
         waitLabelled("tag $tag") { onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
         return onNodeWithTag(tag)
+    }
+
+    /**
+     * Scrolls the list [listTag] to the row [tag], retrying until it works: a lazy list's rows load a moment after the screen opens
+     * (and after a write), and `performScrollToNode` fails with "No node found ... in scrollable container" while the row is not
+     * there yet. Never scroll with a bare `performScrollToNode` right after opening a screen or changing a filter.
+     */
+    fun ComposeTestRule.scrollListTo(listTag: String, tag: String) {
+        waitLabelled("to scroll $listTag to $tag") {
+            try {
+                onNodeWithTag(listTag).performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
+                true
+            } catch (e: AssertionError) {
+                false
+            }
+        }
     }
 
     fun ComposeTestRule.waitForNoTag(tag: String) {

@@ -24,6 +24,7 @@ import com.streamlinemyjob.inspect.ui.ScreenTestSupport.snapshot
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForNoTag
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForTag
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitLabelled
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openFromHome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,7 +69,7 @@ class RegionLinksTest {
         val newValue = repository.offeredValues(Role.AREA).filter { it.valueId != unlinkedRegionsValue }.let { it[random.nextInt(it.size)] }
 
         launch().use { scenario ->
-            compose.click("open-settings")
+            compose.openFromHome("settings")
             compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("open-region-links"))
             compose.activate("open-region-links")
             compose.waitForTag("car-drawing")
@@ -108,6 +109,7 @@ class RegionLinksTest {
             // A new finding: a tap in the re-linked region picks the new value; a tap in the unlinked region changes nothing.
             back(scenario)
             back(scenario)
+            compose.click("home-tile:cars")
             compose.click("vehicle-row:$vehicleId")
             compose.click("inspection-row:$inspectionId")
             compose.waitForTag("finding-add")

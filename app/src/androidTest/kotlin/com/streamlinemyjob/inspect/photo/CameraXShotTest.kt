@@ -66,7 +66,10 @@ class CameraXShotTest {
                 // The first press may come before CameraX has bound; a failed shot shows `error` and saves nothing, so press again.
                 var attempts = 0
                 while (repository.photoCount(finding) < n) {
-                    assertTrue("shot $n was not taken after $attempts presses", attempts++ < 5)
+                    // 15 presses, a second apart after the first: when the phone tests run in shards this test can be the first
+                    // thing a freshly started emulator does, and its virtual camera then needs longer than 5 quick presses.
+                    assertTrue("shot $n was not taken after $attempts presses", attempts++ < 15)
+                    if (attempts > 1) Thread.sleep(1000)
                     compose.waitForNoTag("camera-saving")
                     compose.activate("camera-shutter")
                     compose.waitLabelled("shot $n to finish") {

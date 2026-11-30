@@ -28,6 +28,7 @@ import com.streamlinemyjob.inspect.ui.ScreenTestSupport.random
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.reset
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForNoTag
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForTag
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openFromHome
 import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -115,14 +116,14 @@ class PhotoFolderScreenTest {
     @Test
     fun settingsShowsTheFolderLineAndChangeOpensTheFolderScreen() = both("settings") { _ ->
         launch().use { scenario ->
-            compose.click("open-settings")
+            compose.openFromHome("settings")
             compose.waitForTag("storage-folder")
             compose.onNodeWithTag("storage-folder").assertTextEquals("No photo folder picked yet")
             compose.onNodeWithTag("storage-folder-change").assertTextContains("Pick folder")
             back(scenario)
-            compose.waitForTag("open-settings")
+            compose.waitForTag("home-tile:settings")
             TestHooks.usePhotoFolder(TestDocumentsProvider.treeUri(InstrumentationRegistry.getInstrumentation().targetContext, sub = "Photos/Coordinator"))
-            compose.click("open-settings")
+            compose.openFromHome("settings")
             compose.waitForTag("storage-folder")
             compose.waitUntilText("storage-folder", "rw/Photos/Coordinator")
             compose.onNodeWithTag("storage-folder-change").assertTextContains("Change")

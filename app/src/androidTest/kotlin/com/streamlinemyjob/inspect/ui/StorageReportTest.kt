@@ -32,6 +32,7 @@ import com.streamlinemyjob.inspect.ui.ScreenTestSupport.reset
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForNoTag
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForTag
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitLabelled
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.openFromHome
 import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -92,7 +93,7 @@ class StorageReportTest {
     }
 
     private fun openSettings() {
-        compose.click("open-settings")
+        compose.openFromHome("settings")
         compose.waitForTag("storage-photos")
     }
 
@@ -125,7 +126,7 @@ class StorageReportTest {
                 assertEquals("no reduced line", 0, count("storage-reduced"))
                 compose.waitForTag("storage-free")
                 back(scenario)
-                compose.waitForTag("open-settings")
+                compose.waitForTag("home-tile:settings")
             }
         }
     }
@@ -144,7 +145,7 @@ class StorageReportTest {
             assertEquals(0, count("storage-unknown"))
             compose.onNodeWithTag("storage-reduced").assertTextEquals("2 saved smaller to fit")
             back(scenario)
-            compose.waitForTag("open-settings")
+            compose.waitForTag("home-tile:settings")
             // One file removed behind the app's back, two unknown files put in (one in a reg subfolder, one loose).
             container.photoFolder.delete(rows[1].relPath)
             container.photoFolder.write("ZZ99XYZ/other one.jpg", ByteArray(10) { 1 })
@@ -168,7 +169,7 @@ class StorageReportTest {
             compose.onNodeWithTag("storage-photos").assertTextEquals("1 photo, 0.1 MB")
             assertEquals(0, count("storage-unknown"))
             back(scenario)
-            compose.waitForTag("open-settings")
+            compose.waitForTag("home-tile:settings")
             container.photoFolder.write("AB12CDE/planted.jpg", ByteArray(777_777) { 7 })
             openSettings()
             compose.waitUntilText("storage-unknown", "1 other file in the folder")
@@ -180,7 +181,7 @@ class StorageReportTest {
     fun withNoFolderPickedSettingsShowsNoFiguresAtAll() = both("nofolder") { _ ->
         TestHooks.clearPhotoFolder()
         launch().use {
-            compose.click("open-settings")
+            compose.openFromHome("settings")
             compose.waitForTag("storage-folder")
             compose.onNodeWithTag("storage-folder").assertTextEquals("No photo folder picked yet")
             assertEquals(0, count("storage-photos"))

@@ -8,7 +8,7 @@ import org.junit.Test
 class SummaryTest {
     private val r = Fixtures.random(SummaryTest::class.qualifiedName!!)
 
-    private fun allPass(): List<Pair<Phase, PhaseResult>> = Phase.entries.map {
+    private fun allPass(): List<Pair<Phase, PhaseResult>> = Phase.entries.filter { it in Phase.DEFAULT }.map {
         it to when (it) {
             Phase.UNIT -> PhaseResult(Status.PASS, "412")
             Phase.DEVICE -> PhaseResult(Status.PASS, "18, actions")
@@ -41,7 +41,7 @@ class SummaryTest {
 
     @Test
     fun oneSkipOutsideFastIsCheckFail() {
-        val phase = Phase.entries.random(r)
+        val phase = Phase.DEFAULT.toList().random(r)
         val results = allPass().map { if (it.first == phase) it.first to PhaseResult(Status.SKIP, skipReason = "after env") else it }
         val s = summary(results)
         assertEquals(false, s.pass)
