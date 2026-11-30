@@ -26,6 +26,21 @@ object Routes {
     const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}&gallery={gallery}"
     const val CAMERA = "camera/{findingId}"
     const val PHOTO = "photo/{photoId}"
+    const val PEOPLE = "people"
+    const val PERSON = "person/{personId}"
+    const val PERSON_FORM = "person-form?personId={personId}&name={name}&phone={phone}"
+
+    fun person(personId: String) = "person/$personId"
+
+    /** [personId] edits that person; [name] and [phone] are only used by a new person (the contact pick, stage 3 design 4.9). */
+    fun personForm(personId: String? = null, name: String? = null, phone: String? = null): String {
+        val args = listOfNotNull(
+            personId?.let { "personId=$it" },
+            name?.let { "name=${android.net.Uri.encode(it)}" },
+            phone?.let { "phone=${android.net.Uri.encode(it)}" },
+        )
+        return if (args.isEmpty()) "person-form" else "person-form?" + args.joinToString("&")
+    }
 
     fun camera(findingId: String) = "camera/$findingId"
     fun photo(photoId: String) = "photo/$photoId"
@@ -63,6 +78,50 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 openVehicle = { nav.navigate(Routes.vehicle(it)) },
                 newVehicle = { nav.navigate(Routes.vehicleForm()) },
                 openSettings = { nav.navigate(Routes.SETTINGS) },
+                openPeople = { nav.navigate(Routes.PEOPLE) },
+            )
+        }
+        composable(Routes.PEOPLE) { entry ->
+            val notes by entry.savedStateHandle.getStateFlow(NOTES_KEY, emptyList<String>()).collectAsState()
+            PeopleScreen(
+                container,
+                notes,
+                openPerson = { nav.navigate(Routes.person(it)) },
+                newPerson = { nav.navigate(Routes.personForm()) },
+                notesShown = { entry.savedStateHandle[NOTES_KEY] = emptyList<String>() },
+            )
+        }
+        composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.StringType })) { entry ->
+            val personId = entry.arguments!!.getString("personId")!!
+            val notes by entry.savedStateHandle.getStateFlow(NOTES_KEY, emptyList<String>()).collectAsState()
+            PersonScreen(
+                container,
+                personId,
+                notes,
+                edit = { nav.navigate(Routes.personForm(personId)) },
+                deleted = { lines ->
+                    nav.previousBackStackEntry?.savedStateHandle?.set(NOTES_KEY, ArrayList(lines))
+                    nav.popBackStack()
+                },
+                notesShown = { entry.savedStateHandle[NOTES_KEY] = emptyList<String>() },
+            )
+        }
+        composable(Routes.PERSON_FORM, arguments = listOf(optional("personId"), optional("name"), optional("phone"))) { entry ->
+            val editing = entry.arguments?.getString("personId")
+            PersonFormScreen(
+                container,
+                personId = editing,
+                prefillName = entry.arguments?.getString("name"),
+                prefillPhone = entry.arguments?.getString("phone"),
+                saved = { id, lines, wasNew ->
+                    if (wasNew) {
+                        nav.navigate(Routes.person(id)) { popUpTo(Routes.PERSON_FORM) { inclusive = true } }
+                    } else {
+                        // Back on the person screen, which shows choice 13's lines for any promotion the unticking made.
+                        nav.previousBackStackEntry?.savedStateHandle?.set(NOTES_KEY, ArrayList(lines))
+                        nav.popBackStack()
+                    }
+                },
             )
         }
         composable(Routes.SETTINGS) {

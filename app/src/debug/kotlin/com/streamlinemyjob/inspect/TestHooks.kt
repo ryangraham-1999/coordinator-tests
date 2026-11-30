@@ -18,6 +18,7 @@ object TestHooks {
         setCameraPermission(null)
         useGalleryPicks(null)
         useFolderPick(null)
+        container.outsideOverride = null
         container.hints.reset()
         container.liftCount = 0
         container.deleteDatabaseFile()
@@ -81,5 +82,19 @@ object TestHooks {
     /** Makes "Pick folder" take [treeUri] without the system folder picker, which the tests do not drive (4.12); null puts the real picker back. */
     fun useFolderPick(treeUri: android.net.Uri?) {
         container.folderPickOverride = treeUri?.let { tree -> { tree } }
+    }
+
+    /** Makes Call, Text and Email record their requests instead of starting another app (4.10). Starts a new, empty record. */
+    fun recordOutside() {
+        container.outsideOverride = com.streamlinemyjob.inspect.people.RecordingOutside()
+    }
+
+    /** The recorded `(action, data)` pairs, oldest first (4.10); empty when [recordOutside] was not called. */
+    fun outsideRequests(): List<Pair<String, String>> =
+        (container.outsideOverride as? com.streamlinemyjob.inspect.people.RecordingOutside)?.requests.orEmpty()
+
+    /** Makes the recorder answer false (no app can do that) or true again (4.10). */
+    fun outsideFails(fails: Boolean) {
+        (container.outsideOverride as? com.streamlinemyjob.inspect.people.RecordingOutside)?.fails = fails
     }
 }
