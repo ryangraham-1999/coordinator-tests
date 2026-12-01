@@ -38,7 +38,7 @@ class ThemeSettingsTest {
             assertEquals(ThemeSettings(), w.repo.theme())
             assertEquals(ThemeMode.SYSTEM, w.repo.theme().mode)
             assertEquals(0x1565C0, w.repo.theme().primary)
-            assertEquals(0xF57C00, w.repo.theme().secondary)
+            assertEquals(0x37474F, w.repo.theme().secondary)
             assertEquals(null, w.repo.theme().company)
             assertEquals(null, w.repo.theme().logo)
             assertTrue(rows(w).isEmpty())

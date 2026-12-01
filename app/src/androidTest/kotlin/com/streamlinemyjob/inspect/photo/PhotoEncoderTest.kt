@@ -141,33 +141,47 @@ class PhotoEncoderTest {
         assertTrue("just above the strip $justAbove vs $above", Math.abs(justAbove - above) < 10)
     }
 
-    /**
-     * S4.8b: the damage type is the stamp's last part. A stamp made without it and then given it by [PhotoEncoder.appendDamage] ends
-     * where a stamp made with it from the start ends (within a few pixels), and the part already drawn is not drawn again.
-     */
-    @Test
-    fun addingTheDamageLaterEndsWhereAStampWithItEnds() {
-        val src = bitmap(ImageGenerator.smooth(2048, 1536, ScreenTestSupport.random("PhotoEncoderTest.append").asKotlinRandom()))
-        val without = PhotoEncoder.encode(src, 0, stamp) as PhotoEncoder.Encoded
-        val with = PhotoEncoder.encode(src, 0, stamp.copy(damageName = "Scratch")) as PhotoEncoder.Encoded
-        val stored = decode(without.bytes)
-        val added = PhotoEncoder.appendDamage(stored, "Scratch", without.stampEndPx!!, without.stampFontPx!!) as PhotoEncoder.Encoded
-        assertEquals(without.stampFontPx, with.stampFontPx)
-        assertTrue("ends ${added.stampEndPx} vs ${with.stampEndPx}", Math.abs(added.stampEndPx!! - with.stampEndPx!!) <= 3)
-        assertTrue("the damage made the stamp longer", with.stampEndPx!! > without.stampEndPx!!)
-        val a = decode(added.bytes)
-        val band = Photos.stampBandHeight(minOf(a.width, a.height))
-        val end = without.stampEndPx!!
+    private fun mad(a: Bitmap, b: Bitmap, x0: Int, x1: Int, band: Int): Double {
         var diff = 0L
         var n = 0
-        for (y in a.height - band until a.height) for (x in 0 until end - 2) {
-            diff += Math.abs(brightness(a.getPixel(x, y)) - brightness(stored.getPixel(x, y))); n++
+        for (y in a.height - band until a.height) for (x in x0 until x1) {
+            diff += Math.abs(brightness(a.getPixel(x, y)) - brightness(b.getPixel(x, y))); n++
         }
-        assertTrue("the old part is unchanged (differs by ${diff.toDouble() / n})", diff.toDouble() / n < 4)
-        val white = rows(a, a.height - band, a.height).withIndex().count { (i, c) ->
-            i % a.width > end + 2 && (c and 0xFF) >= 240 && ((c shr 8) and 0xFF) >= 240 && ((c shr 16) and 0xFF) >= 240
+        return diff.toDouble() / n
+    }
+
+    /**
+     * S4.8b: the damage type is the stamp's last part, in its own section. A stamp made without it and then given it by
+     * [PhotoEncoder.drawDamage] looks like a stamp made with it from the start; drawing it again with another damage type changes only
+     * the damage section and looks like a stamp made with that one. Left of the section nothing is drawn again.
+     */
+    @Test
+    fun theDamageSectionIsDrawnAgainOnItsOwn() {
+        val src = bitmap(ImageGenerator.smooth(2048, 1536, ScreenTestSupport.random("PhotoEncoderTest.damage").asKotlinRandom()))
+        val without = PhotoEncoder.encode(src, 0, stamp) as PhotoEncoder.Encoded
+        val withScratch = PhotoEncoder.encode(src, 0, stamp.copy(damageName = "Scratch")) as PhotoEncoder.Encoded
+        val withDent = PhotoEncoder.encode(src, 0, stamp.copy(damageName = "Dent")) as PhotoEncoder.Encoded
+        val end = without.stampEndPx!!
+        assertEquals("the damage section starts where the rest ends", end, withScratch.stampEndPx)
+        assertEquals(without.stampFontPx, withScratch.stampFontPx)
+        val stored = decode(without.bytes)
+        val scratched = PhotoEncoder.drawDamage(stored, "Scratch", end, without.stampFontPx!!) as PhotoEncoder.Encoded
+        assertEquals(end, scratched.stampEndPx)
+        val s1 = decode(scratched.bytes)
+        val band = Photos.stampBandHeight(minOf(s1.width, s1.height))
+        val white = rows(s1, s1.height - band, s1.height).withIndex().count { (i, c) ->
+            i % s1.width > end + 2 && (c and 0xFF) >= 240 && ((c shr 8) and 0xFF) >= 240 && ((c shr 16) and 0xFF) >= 240
         }
-        assertTrue("the damage is drawn right of the old end ($white white pixels)", white > 0)
+        assertTrue("the damage is drawn right of the end ($white white pixels)", white > 0)
+        assertTrue("left of the section unchanged", mad(s1, stored, 0, end - 2, band) < 4)
+        val fresh = decode(withScratch.bytes)
+        assertTrue("the section looks like a stamp made with it", mad(s1, fresh, end + 2, s1.width, band) < 6)
+        // Changed to Dent: the section is drawn again; nothing of "Scratch" is left.
+        val dented = decode((PhotoEncoder.drawDamage(s1, "Dent", end, without.stampFontPx!!) as PhotoEncoder.Encoded).bytes)
+        assertTrue("left of the section still unchanged", mad(dented, stored, 0, end - 2, band) < 5)
+        val freshDent = decode(withDent.bytes)
+        assertTrue("the section now looks like a stamp made with Dent", mad(dented, freshDent, end + 2, dented.width, band) < 6)
+        assertTrue("and differs from Scratch", mad(dented, fresh, end + 2, dented.width, band) > mad(dented, freshDent, end + 2, dented.width, band))
     }
 
     @Test

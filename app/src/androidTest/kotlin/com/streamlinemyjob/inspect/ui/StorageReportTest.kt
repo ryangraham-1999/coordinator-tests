@@ -95,8 +95,19 @@ class StorageReportTest {
 
     private fun openSettings() {
         compose.openFromHome("settings")
-        compose.scrollListTo("settings-scroll", "storage-report")
-        compose.waitForTag("storage-photos")
+        scrollToStorage("storage-photos")
+    }
+
+    /**
+     * Scrolls Settings to the storage report until [tag] shows. The lists load after the screen opens and push the report further down,
+     * so one scroll made before they arrive can leave the report off the screen (and, being in a lazy list, not there to find): scroll
+     * again until [tag] is there.
+     */
+    private fun scrollToStorage(tag: String) {
+        compose.waitLabelled("the storage report's $tag in view") {
+            compose.scrollListTo("settings-scroll", "storage-report")
+            count(tag) > 0
+        }
     }
 
     private fun ComposeTestRule.waitUntilText(tag: String, text: String) {
@@ -184,8 +195,7 @@ class StorageReportTest {
         TestHooks.clearPhotoFolder()
         launch().use {
             compose.openFromHome("settings")
-            compose.scrollListTo("settings-scroll", "storage-report")
-            compose.waitForTag("storage-folder")
+            scrollToStorage("storage-folder")
             compose.onNodeWithTag("storage-folder").assertTextEquals("No photo folder picked yet")
             assertEquals(0, count("storage-photos"))
             assertEquals(0, count("storage-free"))

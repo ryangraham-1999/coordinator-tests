@@ -46,6 +46,11 @@ class ThemeColoursTest {
         assertEquals(1.6, ThemeColours.contrast(hex("#FBC02D"), hex("#FAFAFA")), 0.1)
     }
 
+    @Test fun defaultSecondaryIsTheSlateSwatch() {
+        assertEquals(hex("#37474F"), ThemeColours.DEFAULT_SECONDARY)
+        assertEquals(ThemeColours.DEFAULT_SECONDARY, ThemeColours.Swatches.first { it.first == "Slate" }.second)
+    }
+
     @Test fun example4OrangeSecondary() {
         assertEquals("#9E5000", formatHex(ink(hex("#F57C00"), light)))
         assertEquals("#F57C00", formatHex(ink(hex("#F57C00"), dark)))

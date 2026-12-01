@@ -2,6 +2,7 @@
 
 package com.streamlinemyjob.inspect.ui
 
+import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
@@ -173,5 +174,16 @@ fun ErrorText(message: String?) {
     }
 }
 
-/** Runs a repository call off the main thread (the repository's calls block). */
-suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+/**
+ * Runs a repository call off the main thread (the repository's calls block). Called from the main thread, it always comes back on the
+ * main thread, whatever dispatcher the caller's coroutine has: a screen's own coroutine (produceState, LaunchedEffect) must never carry on,
+ * and so recompose or change the screen, on the IO thread. In the app those coroutines already run on the main thread; under the phone
+ * tests' compose rule they run on a test dispatcher that would otherwise carry on wherever the IO work finished, which crashed the photo
+ * viewer tests now and then ("Must run runDetachLifecycle() ...", "Detected multithreaded access to SnapshotStateObserver").
+ */
+suspend fun <T> io(block: () -> T): T =
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+        withContext(Dispatchers.Main.immediate) { withContext(Dispatchers.IO) { block() } }
+    } else {
+        withContext(Dispatchers.IO) { block() }
+    }
