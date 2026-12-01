@@ -11,7 +11,7 @@ import java.util.UUID
 
 /**
  * Database version 6 to 7 (phone book tidy): no schema change; the old "What they do" text in `person.does` is wiped once, for
- * Internal and External people alike, and every other person field stays. Validated against `7.json`.
+ * Internal and External people alike, and every other person field stays; the new `whatsapp` switch is off for everyone. Validated against `7.json`.
  */
 @RunWith(RobolectricTestRunner::class)
 class WhoAnswersMigrationTest {
@@ -30,6 +30,7 @@ class WhoAnswersMigrationTest {
             }
         }
         helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7).use { db ->
+            db.query("SELECT COUNT(*) FROM person WHERE whatsapp = 0").use { c -> c.moveToFirst(); assertEquals("whatsapp is off for everyone", 3, c.getInt(0)) }
             db.query("SELECT id, name, job_title, does, phone, internal FROM person ORDER BY id").use { c ->
                 assertEquals(3, c.count)
                 var i = 0

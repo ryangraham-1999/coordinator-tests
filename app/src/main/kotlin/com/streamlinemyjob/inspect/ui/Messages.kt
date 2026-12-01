@@ -51,6 +51,7 @@ object Messages {
     const val EMAIL_BAD = "This does not look like an email address."
     const val PERSON_KIND_NOT_PICKED = "Pick Internal or External."
     const val NO_APP = "No app on this phone can do that."
+    const val NO_WHATSAPP = "WhatsApp is not installed on this phone."
     /** Stage 3 design 4.7 and 4.9: the import texts. */
     const val CONTACT_UNREADABLE = "That contact could not be read."
     const val CONTACT_REFUSED = "Your phone did not let Coordinator read that contact."

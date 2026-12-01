@@ -68,6 +68,21 @@ class PersonDataTest {
         }
     }
 
+    @Test
+    fun theWhatsappSwitchIsOffByDefaultAndIsKeptThroughAddAndEdit() {
+        db(Seed.CONFIRMED).use { t ->
+            val plain = t.person("Plain Pat")
+            assertEquals(false, t.repo.person(plain)!!.whatsapp)
+            val id = t.repo.addPerson(PersonFields("Wa Wendy", null, null, "07700 900123", null, true, whatsapp = true), emptySet(), false).ok()
+            assertEquals(true, t.repo.person(id)!!.whatsapp)
+            t.repo.editPerson(id, PersonFields("Wa Wendy", null, null, "07700 900123", null, true, whatsapp = false), emptySet(), false).ok()
+            assertEquals(false, t.repo.person(id)!!.whatsapp)
+            t.repo.editPerson(id, PersonFields("Wa Wendy", "Ltd", null, "07700 900123", null, true, whatsapp = true), emptySet(), false).ok()
+            assertEquals(listOf("Ltd", true), t.repo.person(id)!!.let { listOf(it.jobTitle, it.whatsapp) })
+            t.assertClean("whatsapp switch")
+        }
+    }
+
     // ---- 4.5's worked example, call by call ----
 
     /** (position, default) of every contractor of [action], in the order `contractorsFor` gives them, by person name. */

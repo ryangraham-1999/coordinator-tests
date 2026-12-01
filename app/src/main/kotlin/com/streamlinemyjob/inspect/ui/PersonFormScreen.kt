@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,7 @@ class PersonFormViewModel(
 
     /** Null until Internal or External is picked; stays null for a new person (choice 2). */
     var internal by mutableStateOf<Boolean?>(null)
+    var whatsapp by mutableStateOf(false)
     var ticked by mutableStateOf<Set<String>>(emptySet())
     var choices by mutableStateOf<List<ActionChoice>>(emptyList())
         private set
@@ -71,7 +73,7 @@ class PersonFormViewModel(
     private var loaded = false
 
     /** What the form opened with (4.8): a new person's contact prefill counts as opened with; an edit's own details. */
-    private val tracker = ChangeTracker { listOf(name, title, does, phone, email, internal, ticked) }
+    private val tracker = ChangeTracker { listOf(name, title, does, phone, email, internal, whatsapp, ticked) }
     val guard = DiscardGuard { tracker.changed }
 
     // A new person opens at once, with the contact prefill (see the vehicle form).
@@ -98,6 +100,7 @@ class PersonFormViewModel(
                 name = if (!p.internal && p.jobTitle != null && com.streamlinemyjob.inspect.core.Text.key(p.name) == com.streamlinemyjob.inspect.core.Text.key(p.jobTitle)) "" else p.name // a company-only entry shows no name
                 title = p.jobTitle.orEmpty(); does = p.does.orEmpty(); phone = p.phone.orEmpty(); email = p.email.orEmpty()
                 internal = p.internal
+                whatsapp = p.whatsapp
             }
             ticked = data.third
             if (personId != null) tracker.markOpened()
@@ -119,7 +122,7 @@ class PersonFormViewModel(
 
     /** Saves; [saved] gets the person's id, choice 13's lines for the person screen, and whether the person is new. */
     fun save(confirmedSameName: Boolean, saved: (String, List<String>, Boolean) -> Unit) {
-        val fields = PersonFields(name, title, does, phone, email, internal)
+        val fields = PersonFields(name, title, does, phone, email, internal, whatsapp)
         val wanted = ticked
         sameNameText = null
         viewModelScope.launch {
@@ -186,6 +189,10 @@ fun PersonFormScreen(
             }
             Field("person-phone", "Phone", vm.phone, { vm.phone = it; vm.clearProblem(PersonField.PHONE) }, vm.problems[PersonField.PHONE], KeyboardType.Phone, KeyboardCapitalization.None)
             Field("person-email", "Email", vm.email, { vm.email = it; vm.clearProblem(PersonField.EMAIL) }, vm.problems[PersonField.EMAIL], KeyboardType.Email, KeyboardCapitalization.None)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text("Text via WhatsApp", modifier = Modifier.weight(1f))
+                Switch(checked = vm.whatsapp, onCheckedChange = { vm.whatsapp = it }, modifier = Modifier.testTag("person-whatsapp"))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 FilterChip(selected = vm.internal == true, onClick = { vm.internal = true; vm.clearProblem(PersonField.KIND) }, label = { Text("Internal") }, modifier = Modifier.testTag("person-internal"))
                 FilterChip(selected = vm.internal == false, onClick = { vm.internal = false; vm.clearProblem(PersonField.KIND) }, label = { Text("External") }, modifier = Modifier.testTag("person-external"))

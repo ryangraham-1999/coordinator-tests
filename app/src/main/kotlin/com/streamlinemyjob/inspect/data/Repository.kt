@@ -1042,7 +1042,7 @@ class Repository(
         if (bad != null) return@write bad
         val id = newId()
         val now = clock.millis()
-        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now))
+        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now, fields.whatsapp))
         for (a in actions) linkInTransaction(a.id, id)
         Ok(id)
     }
@@ -1064,7 +1064,7 @@ class Repository(
         persons.update(
             old.copy(
                 name = c.name, nameKey = key, jobTitle = c.jobTitle, does = c.does, phone = c.phone, email = c.email,
-                internal = valid.internal, updatedAt = clock.millis(),
+                internal = valid.internal, updatedAt = clock.millis(), whatsapp = fields.whatsapp,
             ),
         )
         val linked = contractors.forPerson(personId).map { it.actionValueId }.toSet()

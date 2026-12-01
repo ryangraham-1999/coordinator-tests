@@ -101,6 +101,20 @@ object People {
     /** The same with `smsto:`. */
     fun smsUri(phone: String): String = "smsto:" + plus(phone) + phoneDigits(phone)
 
+    /**
+     * The number WhatsApp wants: digits only, with the country code and no `+` or leading zero. A `+` number keeps its digits, `00` is
+     * dropped, and a national number starting with `0` is taken as a UK one (07700 900123 becomes 447700900123).
+     */
+    fun whatsappNumber(phone: String): String {
+        val d = phoneDigits(phone)
+        return when {
+            phone.trim().startsWith("+") -> d
+            d.startsWith("00") -> d.drop(2)
+            d.startsWith("0") -> "44" + d.drop(1)
+            else -> d
+        }
+    }
+
     private fun plus(phone: String) = if (phone.startsWith("+")) "+" else ""
 
     private fun controlChars(cleaned: String): List<String> =

@@ -518,6 +518,35 @@ class PhoneBookTest {
         }
     }
 
+    // ---- Text via WhatsApp ------------------------------------------------------------------------------------------------
+
+    @Test fun theWhatsappSwitchChangesWhatTheTextButtonOpens() {
+        setUp(rnd("whatsapp"), false)
+        launch().use { scenario ->
+            openPhoneBook()
+            val unique = "Wa Wendy " + rnd("whatsapp.n").nextInt(1_000_000)
+            // Off by default, turned on through the form.
+            compose.click("person-new")
+            compose.waitForTag("person-name")
+            compose.typeInto("person-name", unique)
+            compose.typeInto("person-phone", "07700 900123")
+            pickKind(true)
+            compose.activate("person-whatsapp")
+            compose.activate("person-save")
+            compose.waitForTag("person-view-name")
+            assertEquals(true, snapshot().persons.single { it.name == unique }.let { repo().person(it.id)!!.whatsapp })
+            assertEquals("Text (WhatsApp)", textOf("person-text"))
+            compose.click("person-text")
+            compose.waitLabelled("the WhatsApp request") { TestHooks.outsideRequests().size == 1 }
+            assertEquals("android.intent.action.VIEW" to "whatsapp://send?phone=447700900123", TestHooks.outsideRequests()[0])
+            // WhatsApp missing: its own message, nothing else.
+            TestHooks.outsideFails(true)
+            compose.click("person-text")
+            compose.waitForTag("error")
+            assertEquals("WhatsApp is not installed on this phone.", textOf("error"))
+        }
+    }
+
     // ---- 2,000 people ---------------------------------------------------------------------------------------------------
 
     @Test fun twoThousandPeopleOpenAndSearchAreTimedWithTheConfirmedSeed() = bigBook(rnd("big.confirmed"), false)

@@ -129,7 +129,13 @@ fun PersonScreen(
                     Text(phone, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp).testTag("person-view-phone"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { if (!outside.dial(phone)) vm.error = Messages.NO_APP }, modifier = Modifier.testTag("person-call")) { Text("Call") }
-                        OutlinedButton(onClick = { if (!outside.text(phone)) vm.error = Messages.NO_APP }, modifier = Modifier.testTag("person-text")) { Text("Text") }
+                        OutlinedButton(
+                            onClick = {
+                                if (person.whatsapp) { if (!outside.whatsapp(phone)) vm.error = Messages.NO_WHATSAPP }
+                                else if (!outside.text(phone)) vm.error = Messages.NO_APP
+                            },
+                            modifier = Modifier.testTag("person-text"),
+                        ) { Text(if (person.whatsapp) "Text (WhatsApp)" else "Text") }
                     }
                 }
                 person.email?.let { email ->
