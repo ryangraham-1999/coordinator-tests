@@ -8,7 +8,7 @@ import java.nio.charset.Charset
  */
 object CsvWriter {
     enum class Headings(val carriesDoes: Boolean, val carriesInternal: Boolean) {
-        APP(true, true), GOOGLE(false, false), OUTLOOK(false, false)
+        APP(false, true), GOOGLE(false, false), OUTLOOK(false, false)
     }
 
     enum class Encoding { UTF8, UTF8_BOM, WINDOWS_1252 }
@@ -47,15 +47,15 @@ object CsvWriter {
         val rows = ArrayList<List<String?>>()
         when (s.headings) {
             Headings.APP -> {
-                rows += listOf("Name", "Job title", "What they do", "Phone", "Email", "Internal")
-                people.forEach { rows += listOf(it.name, it.jobTitle, it.does, it.phone, it.email, when (it.internal) { true -> "yes"; false -> "no"; null -> "" }) }
+                rows += listOf("Name", "Job title", "Phone", "Email", "Internal")
+                people.forEach { rows += listOf(it.name, it.jobTitle, it.phone, it.email, when (it.internal) { true -> "yes"; false -> "no"; null -> "" }) }
             }
             Headings.GOOGLE -> {
-                rows += listOf("First Name", "Middle Name", "Last Name", "Organization Name", "Organization Title", "E-mail 1 - Label", "E-mail 1 - Value", "Phone 1 - Label", "Phone 1 - Value")
-                people.forEach { rows += listOf(first(it.name), "", rest(it.name), "Kerr Dents", it.jobTitle, "* Work", it.email, "Mobile", it.phone) }
+                rows += listOf("First Name", "Middle Name", "Last Name", "Organization Name", "E-mail 1 - Label", "E-mail 1 - Value", "Phone 1 - Label", "Phone 1 - Value")
+                people.forEach { rows += listOf(first(it.name), "", rest(it.name), it.jobTitle, "* Work", it.email, "Mobile", it.phone) }
             }
             Headings.OUTLOOK -> {
-                rows += listOf("First Name", "Last Name", "Job Title", "E-mail Address", "Mobile Phone")
+                rows += listOf("First Name", "Last Name", "Company", "E-mail Address", "Mobile Phone")
                 people.forEach { rows += listOf(first(it.name), rest(it.name), it.jobTitle, it.email, it.phone) }
             }
         }

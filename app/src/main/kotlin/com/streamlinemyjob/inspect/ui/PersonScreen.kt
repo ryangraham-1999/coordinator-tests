@@ -122,8 +122,8 @@ fun PersonScreen(
             kept.forEachIndexed { i, line -> Text(line, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 2.dp).testTag("note:$i")) }
             if (person != null) {
                 Text(person.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("person-view-name"))
-                person.jobTitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("person-view-title")) }
-                person.does?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-does")) }
+                person.jobTitle?.takeIf { PeopleText.sub(it, person.name) != null }?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("person-view-title")) }
+                if (!person.internal) person.does?.let { Text("Who answers: $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-does")) }
                 Text(PeopleText.kind(person.internal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-kind"))
                 person.phone?.let { phone ->
                     Text(phone, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp).testTag("person-view-phone"))

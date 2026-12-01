@@ -169,8 +169,8 @@ object PeopleCsv {
         Field.FIRST to setOf("first name", "given name"),
         Field.MIDDLE to setOf("middle name", "additional name"),
         Field.LAST to setOf("last name", "family name", "surname"),
-        Field.TITLE to setOf("job title", "organization title", "organisation title", "organization 1 - title"),
-        Field.DOES to setOf("what they do", "does", "trade", "role"),
+        Field.TITLE to setOf("job title", "organization title", "organisation title", "organization 1 - title", "company name", "company", "organization", "organisation", "organization name", "organisation name", "organization 1 - name"),
+        Field.DOES to setOf("who answers"),
         Field.PHONE to setOf(
             "phone", "mobile", "mobile phone", "phone 1 - value", "primary phone", "business phone",
             "home phone", "telephone", "tel",
@@ -270,6 +270,8 @@ object PeopleCsv {
                 name = listOf(Field.FIRST, Field.MIDDLE, Field.LAST)
                     .map { Text.clean(cell(r, it)) }.filter { it.isNotEmpty() }.joinToString(" ")
             }
+            // An External row with no name but a company name: the company name stands in as the name (a shared company line).
+            if (name.isEmpty() && internalOf(cell(r, Field.INTERNAL)).first == false) name = Text.clean(cell(r, Field.TITLE))
             val phoneRaw = columns[Field.PHONE].orEmpty()
                 .map { Text.clean(firstPart(r.fields.getOrNull(it) ?: "")) }.firstOrNull { it.isNotEmpty() }
             val emailRaw = firstPart(cell(r, Field.EMAIL))

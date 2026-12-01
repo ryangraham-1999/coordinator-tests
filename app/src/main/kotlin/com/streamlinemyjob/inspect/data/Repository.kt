@@ -1000,7 +1000,9 @@ class Repository(
 
     /** The cleaned fields of a person, or the refusal: field rules first (4.2), then Internal or External (choice 2). */
     private fun validFields(fields: PersonFields): Pair<Valid?, Refused?> {
-        val checked = People.checkPerson(fields.name, fields.jobTitle, fields.does, fields.phone, fields.email)
+        // An External entry may have no name when it has a company name (a shared company line): the company name stands in as the name.
+        val named = if (fields.internal == false && fields.name.isBlank() && !fields.jobTitle.isNullOrBlank()) fields.copy(name = fields.jobTitle) else fields
+        val checked = People.checkPerson(named.name, named.jobTitle, named.does, named.phone, named.email)
         checked.problems.firstOrNull()?.let { return null to Refused(it.code, it.detail) }
         val internal = fields.internal ?: return null to Refused(RepoCodes.PERSON_KIND_NOT_PICKED)
         return Valid(checked, internal) to null

@@ -116,3 +116,14 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE `photo` ADD COLUMN `stamp_font_px` INTEGER")
     }
 }
+
+/**
+ * Version 6 to 7 (phone book tidy): no schema change. The `person.does` column, once the "What they do" text, is now "Who answers"
+ * (the names behind a shared company line, External people only); the old text is wiped once so the new box starts empty (the owner's
+ * choice). Everything else is untouched.
+ */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE `person` SET `does` = NULL")
+    }
+}

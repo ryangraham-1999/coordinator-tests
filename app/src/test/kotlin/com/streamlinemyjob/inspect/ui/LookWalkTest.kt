@@ -155,6 +155,34 @@ class LookWalkTest {
     }
 
     @Test
+    fun anEmojiOnlyTextIsLeftOutOfTheContrastCheckButWordsBesideItAreJudged() {
+        show {
+            Box(Modifier.width(300.dp).height(200.dp).background(Color(0xFFFAFAFA))) { // colour-ok: planted test
+                Column {
+                    Text("\uD83D\uDD27", color = Color.Black) // an emoji alone: skipped
+                    Text("\uD83D\uDD27 Amber with emoji", color = Color(0xFFFBC02D)) // colour-ok: planted test; words too: judged, fails
+                    Text("Black words", color = Color.Black) // judged, passes
+                }
+            }
+        }
+        val failures = LookCheck.run(compose, 0x1565C0).filter { it.check == LookCheck.CONTRAST }
+        assertTrue(failures.toString(), failures.any { it.node.contains("Amber with emoji") })
+        assertTrue(failures.toString(), failures.none { it.node.contains("Black words") })
+        assertEquals(failures.toString(), 1, failures.size) // the emoji alone is not reported
+    }
+
+    @Test
+    fun emojiOnlyIsTrueOnlyWhenNothingButEmojiAndSymbolsShows() {
+        val texts = listOf("\uD83D\uDD27", "\uD83D\uDD27\uD83D\uDE97", "\uD83D\uDD27 Alloys", "Alloys", "?", "12")
+        compose.setContent {
+            Column { texts.forEachIndexed { i, t -> Box(Modifier.testTag("n$i")) { Text(t) } } }
+        }
+        compose.waitForIdle()
+        fun only(i: Int) = LookCheck.emojiOnly(compose.onNodeWithTag("n$i").fetchSemanticsNode().children.first())
+        assertEquals(listOf(true, true, false, false, false, false), texts.indices.map { only(it) })
+    }
+
+    @Test
     fun aTopBarColouredByHandFailsTheColourCheck() {
         show { Text("body") } // the planted bar is #1565C0, the theme below says another colour
         val failures = LookCheck.run(compose, 0x2E7D32).filter { it.check == LookCheck.COLOUR }

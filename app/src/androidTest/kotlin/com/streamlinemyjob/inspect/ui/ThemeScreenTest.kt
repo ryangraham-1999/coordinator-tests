@@ -157,6 +157,8 @@ class ThemeScreenTest {
         assertTrue(File(container.themeDir, name).isFile)
         compose.activate("theme-logo-default")
         compose.waitLabelled("logo cleared") { container.themeState.settings.logo == null }
+        // `LogoStore.clear` clears the setting first and deletes the file just after, on the io thread: wait for the file too.
+        compose.waitLabelled("logo file deleted") { container.themeDir.list().isNullOrEmpty() }
         assertTrue(container.themeDir.list().isNullOrEmpty())
         // a broken picture shows its refusal and changes nothing
         val junk = File(dir, "junk.png").also { it.writeBytes(ByteArray(2000) { i -> (i * 7).toByte() }) }

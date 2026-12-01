@@ -42,8 +42,8 @@ object Messages {
     /** Stage 3 design 4.5: the texts of the person codes. */
     const val PERSON_NAME_EMPTY = "Type a name."
     const val PERSON_NAME_TOO_LONG = "A name can be at most 60 letters."
-    const val PERSON_TITLE_TOO_LONG = "A job title can be at most 60 letters."
-    const val PERSON_DOES_TOO_LONG = "This can be at most 200 letters."
+    const val PERSON_TITLE_TOO_LONG = "A job title or company name can be at most 60 letters."
+    const val PERSON_DOES_TOO_LONG = "The names can be at most 200 letters."
     const val PERSON_BAD_CHAR = "This has a character that cannot be used."
     const val PHONE_BAD_CHAR = "A phone number can only have digits, spaces, ( ) - . and a + at the start."
     const val PHONE_TOO_SHORT = "A phone number needs at least 3 digits."
