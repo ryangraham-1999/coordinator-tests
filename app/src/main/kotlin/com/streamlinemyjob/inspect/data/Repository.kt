@@ -58,6 +58,7 @@ class Repository(
     private val settings = db.appSettingDao()
     private val persons = db.personDao()
     private val contractors = db.contractorDao()
+    private val vehicleNotes = db.vehicleNoteDao()
 
     private fun newId(): String = UUID.randomUUID().toString()
 
@@ -130,6 +131,42 @@ class Repository(
         InspectionCounts(findings.forInspection(id).size, photos.countForInspection(id))
 
     fun vehicle(id: String): Vehicle? = vehicles.get(id)
+
+    /** The vehicle's notes, newest first. */
+    fun notesForVehicle(vehicleId: String): List<VehicleNote> = vehicleNotes.forVehicle(vehicleId)
+
+    /** Adds a note to the vehicle, stamped with the clock's time now. Empty (after cleaning) or over the note limit is refused. */
+    fun addVehicleNote(vehicleId: String, rawText: String): Result<String> = write {
+        if (vehicles.get(vehicleId) == null) return@write Refused(RepoCodes.NOT_FOUND, vehicleId)
+        val note = com.streamlinemyjob.inspect.core.Text.checkNote(rawText)
+        val text = note.cleaned ?: return@write Refused(RepoCodes.NOTE_EMPTY, "")
+        note.problem?.let { return@write Refused(it.code, it.detail) }
+        val id = newId()
+        vehicleNotes.insert(VehicleNote(id, vehicleId, text, clock.millis()))
+        Ok(id)
+    }
+
+    /**
+     * Changes a note's text. The time shown becomes now; the earlier text is kept in `vehicle_note_edit`. The same text again changes nothing.
+     */
+    fun editVehicleNote(id: String, rawText: String): Result<String> = write {
+        val old = vehicleNotes.get(id) ?: return@write Refused(RepoCodes.NOT_FOUND, id)
+        val note = com.streamlinemyjob.inspect.core.Text.checkNote(rawText)
+        val text = note.cleaned ?: return@write Refused(RepoCodes.NOTE_EMPTY, "")
+        note.problem?.let { return@write Refused(it.code, it.detail) }
+        if (text == old.text) return@write Ok(id)
+        val now = clock.millis()
+        vehicleNotes.insertEdit(VehicleNoteEdit(newId(), id, old.text, old.shownAt, now))
+        vehicleNotes.update(old.copy(text = text, updatedAt = now))
+        Ok(id)
+    }
+
+    /** The earlier versions of a note, newest first (stored, not yet shown anywhere). */
+    fun editsOfVehicleNote(id: String): List<VehicleNoteEdit> = vehicleNotes.editsOf(id)
+
+    fun deleteVehicleNote(id: String): Result<String> = write {
+        if (vehicleNotes.delete(id) == 0) Refused(RepoCodes.NOT_FOUND, id) else Ok(id)
+    }
 
     /**
      * 4.8 search: vehicles whose reg key contains the query's key (empty matches all; a bad
@@ -1015,7 +1052,9 @@ class Repository(
 
     /** The cleaned fields of a person, or the refusal: field rules first (4.2), then Internal or External (choice 2). */
     private fun validFields(fields: PersonFields): Pair<Valid?, Refused?> {
-        val checked = People.checkPerson(fields.name, fields.jobTitle, fields.does, fields.phone, fields.email)
+        // An External entry may have no name when it has a company name (a shared company line): the company name stands in as the name.
+        val named = if (fields.internal == false && fields.name.isBlank() && !fields.jobTitle.isNullOrBlank()) fields.copy(name = fields.jobTitle) else fields
+        val checked = People.checkPerson(named.name, named.jobTitle, named.does, named.phone, named.email)
         checked.problems.firstOrNull()?.let { return null to Refused(it.code, it.detail) }
         val internal = fields.internal ?: return null to Refused(RepoCodes.PERSON_KIND_NOT_PICKED)
         return Valid(checked, internal) to null
@@ -1055,7 +1094,7 @@ class Repository(
         if (bad != null) return@write bad
         val id = newId()
         val now = clock.millis()
-        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now))
+        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now, fields.whatsapp))
         for (a in actions) linkInTransaction(a.id, id)
         Ok(id)
     }
@@ -1077,7 +1116,7 @@ class Repository(
         persons.update(
             old.copy(
                 name = c.name, nameKey = key, jobTitle = c.jobTitle, does = c.does, phone = c.phone, email = c.email,
-                internal = valid.internal, updatedAt = clock.millis(),
+                internal = valid.internal, updatedAt = clock.millis(), whatsapp = fields.whatsapp,
             ),
         )
         val linked = contractors.forPerson(personId).map { it.actionValueId }.toSet()

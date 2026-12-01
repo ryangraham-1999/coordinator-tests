@@ -33,6 +33,15 @@ import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.Refused
 import com.streamlinemyjob.inspect.data.Vehicle
 import com.streamlinemyjob.inspect.data.VehicleCounts
+import com.streamlinemyjob.inspect.data.VehicleNote
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import com.streamlinemyjob.inspect.core.Rules
+import com.streamlinemyjob.inspect.core.Text as CoreText
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 /** Vehicle (4.16): reg, Edit, Delete with counts, inspections (date, mileage), "New inspection". */
@@ -43,6 +52,41 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
         private set
 
     /** Every dot of every inspection of the vehicle (4.28), the current inspection's first-listed ones marked. */
+    /** The vehicle's notes, newest first. */
+    var notes by mutableStateOf<List<VehicleNote>>(emptyList())
+        private set
+
+    /** What is typed in the "Add note" box. */
+    var noteText by mutableStateOf("")
+
+    /** Set while a note is being edited, with the text in the edit box. */
+    var noteToEdit by mutableStateOf<VehicleNote?>(null)
+    var editText by mutableStateOf("")
+    var editError by mutableStateOf<String?>(null)
+
+    fun startEdit(note: VehicleNote) {
+        editText = note.text
+        editError = null
+        noteToEdit = note
+    }
+
+    fun saveEdit() {
+        val note = noteToEdit ?: return
+        val typed = editText
+        viewModelScope.launch {
+            when (val result = io { container.repository().editVehicleNote(note.id, typed) }) {
+                is Ok -> {
+                    noteToEdit = null
+                    notes = io { container.repository().notesForVehicle(vehicleId) }
+                }
+                is Refused -> editError = Messages.forCode(result.code, result.detail)
+            }
+        }
+    }
+
+    /** Set while the "Delete this note?" question is open. */
+    var noteToDelete by mutableStateOf<VehicleNote?>(null)
+
     var dots by mutableStateOf<List<VehicleDot>>(emptyList())
         private set
 
@@ -63,11 +107,34 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
                         if (f.dotX != null && f.dotY != null && f.dotDrawing == container.drawing.id) VehicleDot(f.id, f.dotX, f.dotY, index == 0) else null
                     }
                 }
-                Triple(repository.vehicle(vehicleId), list, dots)
+                Triple(repository.vehicle(vehicleId), list, dots) to repository.notesForVehicle(vehicleId)
             }
-            vehicle = loaded.first
-            inspections = loaded.second
-            dots = loaded.third
+            vehicle = loaded.first.first
+            inspections = loaded.first.second
+            dots = loaded.first.third
+            notes = loaded.second
+        }
+    }
+
+    fun addNote() {
+        val typed = noteText
+        viewModelScope.launch {
+            when (val result = io { container.repository().addVehicleNote(vehicleId, typed) }) {
+                is Ok -> {
+                    noteText = ""
+                    error = null
+                    notes = io { container.repository().notesForVehicle(vehicleId) }
+                }
+                is Refused -> error = Messages.forCode(result.code, result.detail)
+            }
+        }
+    }
+
+    fun deleteNote(note: VehicleNote) {
+        noteToDelete = null
+        viewModelScope.launch {
+            io { container.repository().deleteVehicleNote(note.id) }
+            notes = io { container.repository().notesForVehicle(vehicleId) }
         }
     }
 
@@ -127,6 +194,32 @@ fun VehicleScreen(
                     },
                 )
             }
+            item(key = "notes") {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Text("Notes", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = vm.noteText,
+                        onValueChange = { vm.noteText = it },
+                        label = { Text("Add a note about the car") },
+                        supportingText = { Text("${CoreText.codePoints(vm.noteText)}/${Rules.NOTE_MAX}") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("vehicle-note-input"),
+                    )
+                    Button(onClick = vm::addNote, enabled = vm.noteText.isNotBlank(), modifier = Modifier.testTag("vehicle-note-add")) { Text("Add note") }
+                    if (vm.vehicle != null && vm.notes.isEmpty()) Text("No notes yet.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp).testTag("vehicle-notes-empty"))
+                }
+            }
+            items(vm.notes, key = { "note:${it.id}" }) { note ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("vehicle-note:${note.id}")) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(noteStampText(note), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("vehicle-note-time:${note.id}"))
+                        TextButton(onClick = { vm.startEdit(note) }, modifier = Modifier.testTag("vehicle-note-edit:${note.id}")) { Text("Edit") }
+                        TextButton(onClick = { vm.noteToDelete = note }, modifier = Modifier.testTag("vehicle-note-delete:${note.id}")) { Text("Delete") }
+                    }
+                    Text(note.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("vehicle-note-text:${note.id}"))
+                }
+                HorizontalDivider()
+            }
+            item(key = "inspections-head") { Text("Inspections", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
             items(vm.inspections, key = { it.id }) { inspection ->
                 TapRow(onClick = { openInspection(inspection.id) }, modifier = Modifier.testTag("inspection-row:${inspection.id}")) {
                     Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
@@ -135,6 +228,34 @@ fun VehicleScreen(
                 HorizontalDivider()
             }
         }
+    }
+    vm.noteToEdit?.let {
+        AlertDialog(
+            onDismissRequest = { vm.noteToEdit = null },
+            title = { Text("Edit note") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = vm.editText,
+                        onValueChange = { vm.editText = it },
+                        supportingText = { Text("${CoreText.codePoints(vm.editText)}/${Rules.NOTE_MAX}") },
+                        modifier = Modifier.fillMaxWidth().testTag("note-edit-input"),
+                    )
+                    ErrorText(vm.editError)
+                }
+            },
+            confirmButton = { TextButton(onClick = vm::saveEdit, enabled = vm.editText.isNotBlank(), modifier = Modifier.testTag("note-edit-save")) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { vm.noteToEdit = null }, modifier = Modifier.testTag("note-edit-cancel")) { Text("Cancel") } },
+        )
+    }
+    vm.noteToDelete?.let { note ->
+        AlertDialog(
+            onDismissRequest = { vm.noteToDelete = null },
+            title = { Text("Delete this note?") },
+            text = { Text(note.text, modifier = Modifier.testTag("note-delete-text")) },
+            confirmButton = { TextButton(onClick = { vm.deleteNote(note) }, modifier = Modifier.testTag("note-confirm")) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { vm.noteToDelete = null }, modifier = Modifier.testTag("note-cancel")) { Text("Cancel") } },
+        )
     }
     vm.deleteCounts?.let { counts ->
         AlertDialog(
@@ -146,3 +267,13 @@ fun VehicleScreen(
         )
     }
 }
+
+/** "01/12/2026 16:42", or "Updated 01/12/2026 17:05" for a note that was edited. */
+fun noteStampText(note: VehicleNote, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+    if (note.updatedAt != null) "Updated ${noteStamp(note.updatedAt, zone)}" else noteStamp(note.createdAt, zone)
+
+private val NOTE_STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm")
+
+/** "01/12/2026 16:42": when a vehicle note was added, in the phone's time zone, shown the way the app shows dates. */
+fun noteStamp(millis: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+    Instant.ofEpochMilli(millis).atZone(zone).format(NOTE_STAMP)

@@ -291,4 +291,44 @@ class VehicleScreensTest {
             }
         }
     }
+
+    @Test
+    fun aVehicleNoteIsAddedWithItsTimeNewestFirstAndCanBeDeleted() {
+        reset()
+        val vehicleId = addVehicle(RegGenerator(rnd("notes")).next().typed)
+        launch().use {
+            compose.click("vehicle-row:$vehicleId")
+            compose.waitForTag("vehicle-note-input")
+            compose.onNodeWithTag("vehicle-note-add").assert(isEnabled().not())
+            compose.typeInto("vehicle-note-input", "First note")
+            compose.click("vehicle-note-add")
+            compose.waitForNoTag("vehicle-notes-empty")
+            compose.typeInto("vehicle-note-input", "Second note")
+            compose.click("vehicle-note-add")
+            compose.waitUntil(5_000) { container.repository().notesForVehicle(vehicleId).size == 2 }
+            val notes = container.repository().notesForVehicle(vehicleId)
+            assertEquals(listOf("Second note", "First note"), notes.map { it.text })
+            compose.waitForTag("vehicle-note-time:${notes[0].id}")
+            compose.onNodeWithTag("vehicle-note-time:${notes[0].id}").assert(hasText(noteStamp(notes[0].createdAt)))
+            compose.click("vehicle-note-edit:${notes[1].id}")
+            compose.waitForTag("note-edit-input")
+            compose.typeInto("note-edit-input", "First note edited")
+            compose.click("note-edit-save")
+            compose.waitUntil(5_000) { container.repository().notesForVehicle(vehicleId).first().text == "First note edited" }
+            val edited = container.repository().notesForVehicle(vehicleId).first()
+            assertEquals(notes[1].id, edited.id)
+            assertEquals(listOf("First note"), container.repository().editsOfVehicleNote(edited.id).map { it.text })
+            compose.waitForTag("vehicle-note-time:${edited.id}")
+            compose.onNodeWithTag("vehicle-note-time:${edited.id}").assert(hasText("Updated ", substring = true))
+            compose.click("vehicle-note-delete:${notes[1].id}")
+            compose.waitForTag("note-confirm")
+            compose.click("note-cancel")
+            assertEquals(2, container.repository().notesForVehicle(vehicleId).size)
+            compose.click("vehicle-note-delete:${notes[1].id}")
+            compose.waitForTag("note-confirm")
+            compose.click("note-confirm")
+            compose.waitForNoTag("vehicle-note:${notes[1].id}")
+            assertEquals(listOf("Second note"), container.repository().notesForVehicle(vehicleId).map { it.text })
+        }
+    }
 }

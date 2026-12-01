@@ -18,6 +18,19 @@ interface VehicleDao {
 }
 
 @Dao
+interface VehicleNoteDao {
+    @Insert fun insert(note: VehicleNote)
+    @Update fun update(note: VehicleNote)
+    @Insert fun insertEdit(edit: VehicleNoteEdit)
+    @Query("SELECT * FROM vehicle_note WHERE id = :id") fun get(id: String): VehicleNote?
+    @Query("SELECT * FROM vehicle_note_edit WHERE note_id = :noteId ORDER BY replaced_at DESC, id DESC") fun editsOf(noteId: String): List<VehicleNoteEdit>
+    @Query("SELECT * FROM vehicle_note_edit ORDER BY id") fun allEdits(): List<VehicleNoteEdit>
+    @Query("DELETE FROM vehicle_note WHERE id = :id") fun delete(id: String): Int
+    @Query("SELECT * FROM vehicle_note WHERE vehicle_id = :vehicleId ORDER BY COALESCE(updated_at, created_at) DESC, id DESC") fun forVehicle(vehicleId: String): List<VehicleNote>
+    @Query("SELECT * FROM vehicle_note ORDER BY id") fun all(): List<VehicleNote>
+}
+
+@Dao
 interface InspectionDao {
     @Insert fun insert(inspection: Inspection)
     @Update fun update(inspection: Inspection)

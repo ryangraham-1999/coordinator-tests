@@ -73,6 +73,8 @@ sealed interface TapResult {
 
 /** The Repository's own refusal codes (4.12); the input codes are in core's `Codes`. */
 object RepoCodes {
+    /** A vehicle note with no text. */
+    const val NOTE_EMPTY = "NOTE_EMPTY"
     const val ROLE_MISMATCH = "ROLE_MISMATCH"
     const val VALUE_REMOVED = "VALUE_REMOVED"
     const val SAME_AREA_UNCONFIRMED = "SAME_AREA_UNCONFIRMED"
@@ -188,6 +190,8 @@ data class PersonFields(
     val phone: String?,
     val email: String?,
     val internal: Boolean?,
+    /** "Text via WhatsApp" for this person; off by default. */
+    val whatsapp: Boolean = false,
 )
 
 /** A default that changed hands because the old default left the action: [newDefaultPersonId] is now the default for [actionId] (choice 13). */

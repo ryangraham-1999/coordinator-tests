@@ -104,7 +104,7 @@ class WhoDoesWhatViewModel(private val container: AppContainer) : ViewModel() {
         val candidates = book.filter { it.person.id !in linked }.map { it.entry() }
         pickerPeople = People.search(candidates, pickerQuery, People.Filter.ALL).map { e ->
             val p = byId.getValue(e.id).person
-            PickerPerson(p.id, p.name, PeopleText.sub(p.jobTitle, p.does))
+            PickerPerson(p.id, p.name, PeopleText.sub(p.jobTitle, p.name))
         }
     }
 
