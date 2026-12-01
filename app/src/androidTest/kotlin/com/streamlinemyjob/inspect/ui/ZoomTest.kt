@@ -1,7 +1,7 @@
 package com.streamlinemyjob.inspect.ui
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onNodeWithTag

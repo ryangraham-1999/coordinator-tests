@@ -3,7 +3,7 @@ package com.streamlinemyjob.inspect.ui
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario

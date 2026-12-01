@@ -1,7 +1,7 @@
 package com.streamlinemyjob.inspect.ui
 
 import com.streamlinemyjob.inspect.data.actionOf
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.Role
