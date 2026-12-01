@@ -64,15 +64,18 @@ object PhotoEncoder {
         encodeWith(source, rotationDegrees) { bitmap -> stamp?.let { drawStamp(bitmap, it) } }
 
     /**
-     * S4.8b: adds ` · <damage name>` to the end of a stored photo's stamp (its finding's damage type was picked after the photo was
-     * taken; the damage is the last part of the stamp, so nothing already drawn changes). [stored] is the photo as saved; the text
-     * starts at [endPx] in [fontPx], on the strip that is already there, and its end is cut with `…` if it would pass the padding.
-     * The result's [Encoded.stampEndPx] is the new end.
+     * S4.8b: draws the damage section of a stored photo's stamp again with [damageName]: the damage type was picked, or changed, after
+     * the photo was taken. The damage is the stamp's last part, so only its section changes: from [endPx] (where the rest of the text
+     * ends) to the right edge of the strip, filled solid black (covering the damage drawn there before, if any), then ` · <damage>`
+     * in [fontPx], cut with `…` if it would pass the padding. Nothing left of [endPx] is drawn again. The result's
+     * [Encoded.stampEndPx] is [endPx] again (in the result's pixels).
      */
-    fun appendDamage(stored: Bitmap, damageName: String, endPx: Int, fontPx: Int): Result =
+    fun drawDamage(stored: Bitmap, damageName: String, endPx: Int, fontPx: Int): Result =
         encodeWith(stored, 0) { bitmap ->
             val k = bitmap.width.toFloat() / stored.width
-            drawAppend(bitmap, Photos.SEP + damageName, endPx * k, Math.round(fontPx * k).coerceAtLeast(1))
+            val font = Math.round(fontPx * k).coerceAtLeast(1)
+            drawDamageSection(bitmap, Photos.SEP + damageName, endPx * k, font)
+            Mark(endPx * k, font)
         }
 
     private fun encodeWith(source: Bitmap, rotationDegrees: Int, draw: (Bitmap) -> Mark?): Result {
@@ -139,7 +142,11 @@ object PhotoEncoder {
         return top + band / 2f - (metrics.ascent + metrics.descent) / 2f
     }
 
-    /** 4.13: a black 60% strip along the bottom, white text sized and fitted by [Photos.fitStamp]. */
+    /**
+     * 4.13: a black 60% strip along the bottom, white text sized and fitted by [Photos.fitStamp]. S4.8b: the damage type, when there
+     * is one, is the stamp's last part and has its own section: from where the rest of the text ends to the right edge, solid black,
+     * so it can be drawn again later on its own ([drawDamage]). The mark is where the rest of the text ends (the damage section's start).
+     */
     private fun drawStamp(bitmap: Bitmap, stamp: StampInfo): Mark {
         val w = bitmap.width
         val h = bitmap.height
@@ -155,20 +162,30 @@ object PhotoEncoder {
             band, (w - 2 * padding).toFloat(), stamp.damageName,
         ) { text, size -> paint.textSize = size.toFloat(); paint.measureText(text) }
         paint.textSize = fit.fontSize.toFloat()
-        canvas.drawText(fit.text, padding.toFloat(), baseline(paint, h, band), paint)
-        return Mark(padding + paint.measureText(fit.text), fit.fontSize)
+        // The text before the damage section: all of it when there is no damage type, or when even the area had to be cut.
+        val base = Photos.stampText(stamp.regDisplay, stamp.inspectionDate, stamp.areaListName, stamp.areaName)
+        val damagePart = if (stamp.damageName != null && fit.text.startsWith(base) && fit.text.length > base.length) fit.text.substring(base.length) else null
+        val shownBase = if (damagePart == null) fit.text else base
+        canvas.drawText(shownBase, padding.toFloat(), baseline(paint, h, band), paint)
+        val end = padding + paint.measureText(shownBase)
+        if (damagePart != null) drawDamageSection(bitmap, damagePart, end, fit.fontSize, cut = false)
+        return Mark(end, fit.fontSize)
     }
 
-    /** S4.8b: [text] drawn from [startX] on the existing strip, cut from its end with `…` to stay inside the right padding. */
-    private fun drawAppend(bitmap: Bitmap, text: String, startX: Float, fontPx: Int): Mark {
+    /**
+     * S4.8b: the damage section, from [startX] to the right edge of the strip: filled solid black (covering any damage type drawn
+     * there before), then [text] in [fontPx], cut from its end with `…` to stay inside the right padding when [cut].
+     */
+    private fun drawDamageSection(bitmap: Bitmap, text: String, startX: Float, fontPx: Int, cut: Boolean = true) {
         val w = bitmap.width
         val h = bitmap.height
         val band = Photos.stampBandHeight(minOf(w, h))
         val padding = Photos.stampPadding(band)
+        val canvas = Canvas(bitmap)
+        val top = (h - band).coerceAtLeast(0)
+        canvas.drawRect(startX, top.toFloat(), w.toFloat(), h.toFloat(), Paint().apply { color = 0xFF000000.toInt(); style = Paint.Style.FILL })
         val paint = textPaint().apply { textSize = fontPx.toFloat() }
-        val room = w - padding - startX
-        val shown = Photos.cutToFit(text, room) { paint.measureText(it) }
-        if (shown.isNotEmpty()) Canvas(bitmap).drawText(shown, startX, baseline(paint, h, band), paint)
-        return Mark(startX + paint.measureText(shown), fontPx)
+        val shown = if (cut) Photos.cutToFit(text, w - padding - startX) { paint.measureText(it) } else text
+        if (shown.isNotEmpty()) canvas.drawText(shown, startX, baseline(paint, h, band), paint)
     }
 }
