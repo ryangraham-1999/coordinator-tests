@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OffMainWatch.start()
         val container = (application as CoordinatorApp).container
         // The launch screen shows only on a fresh start (stage 4 design 4.4): not after a recreate (rotation, a return from the camera) or a resume.
         val showLaunch = savedInstanceState == null && !CoordinatorApp.launchShown
@@ -56,5 +57,50 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val THEME_WAIT_MS = 1_000L
+    }
+}
+
+
+/** Investigation only: finds any thread other than main inside Compose's measure/layout/draw/semantics observation, and dumps every thread on a crash. */
+object OffMainWatch {
+    @Volatile private var started = false
+    private val seen = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    fun start() {
+        if (started) return
+        started = true
+        android.util.Log.e("OFFMAIN", "watch started; main id=${android.os.Looper.getMainLooper().thread.id}")
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> dumpAll("uncaught on ${t.name} id=${t.id}: $e"); prev?.uncaughtException(t, e) }
+        val main = android.os.Looper.getMainLooper().thread
+        val prevMain = main.uncaughtExceptionHandler
+        if (prevMain != null) main.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { t, e -> dumpAll("main handler: $e"); prevMain.uncaughtException(t, e) }
+        Thread({
+            while (true) {
+                try {
+                    for ((t, stack) in Thread.getAllStackTraces()) {
+                        if (t === main) continue
+                        val hit = stack.any { it.className.startsWith("androidx.compose.runtime.snapshots.SnapshotStateObserver") || it.className.startsWith("androidx.compose.ui.node.OwnerSnapshotObserver") || it.className.startsWith("androidx.compose.ui.node.MeasureAndLayoutDelegate") }
+                        if (hit) {
+                            val text = stack.take(60).joinToString("\n") { "    at $it" }
+                            val key = t.name + stack.take(25).joinToString()
+                            if (seen.add(key)) android.util.Log.e("OFFMAIN", "Compose observation on thread ${t.name} id=${t.id}:\n$text")
+                        }
+                    }
+                    Thread.sleep(5)
+                } catch (e: Throwable) {
+                    android.util.Log.e("OFFMAIN", "watch error $e")
+                }
+            }
+        }, "OffMainWatch").apply { isDaemon = true; start() }
+    }
+
+    fun dumpAll(why: String) {
+        val sb = StringBuilder("ALL THREADS at $why\n")
+        for ((t, stack) in Thread.getAllStackTraces()) {
+            sb.append("Thread ${t.name} id=${t.id} state=${t.state}\n")
+            stack.take(80).forEach { sb.append("    at ").append(it).append('\n') }
+        }
+        sb.toString().chunked(3500).forEach { android.util.Log.e("OFFMAIN", it) }
     }
 }

@@ -27,8 +27,8 @@ jobs:
         include:
           - { shard: 0, seed: '8567741057813782331', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
           - { shard: 1, seed: '333', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
-          - { shard: 2, seed: '-6056702826012247721', args: '-Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=0' }
-          - { shard: 3, seed: '444', args: '-Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=0' }
+          - { shard: 2, seed: '-6056702826012247721', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
+          - { shard: 3, seed: '444', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
     env:
       ANDROID_HOME: ${{ github.workspace }}/../android-sdk
       ANDROID_SDK_ROOT: ${{ github.workspace }}/../android-sdk
@@ -58,7 +58,7 @@ jobs:
           SEED=${{ matrix.seed }}
           echo "device-seed=$SEED"
           mkdir -p /tmp/keep
-          for it in 1 2 3; do
+          for it in $(seq 1 22); do
             echo "=== iteration $it"
             ./gradlew :app:api34DebugAndroidTest --rerun --console=plain \
               -Pandroid.testInstrumentationRunnerArguments.smjSeed="$((SEED + it))" \
@@ -71,7 +71,7 @@ jobs:
               if grep -qE 'FATAL EXCEPTION|runDetachLifecycle' "$f"; then echo "### LOGCAT $f"; grep -n -B30 -A150 -E 'FATAL EXCEPTION' "$f" | head -400; fi
             done
             for f in $(find app/build/outputs/androidTest-results -type f -name '*logcat*'); do
-              if grep -q 'OFFMAIN' "$f"; then echo "### OFFMAIN in $f"; grep -A25 'OFFMAIN' "$f" | head -120; fi
+              if grep -v 'watch started' "$f" | grep -q 'OFFMAIN'; then echo "### OFFMAIN in $f"; grep -v 'watch started' "$f" | grep -A70 'OFFMAIN' | head -400; fi
             done
             for f in $(find app/build/outputs/androidTest-results -type f -name '*.xml'); do
               python3 -c "import sys,xml.etree.ElementTree as E; [print('### FAILED TEST', t.get('classname'), t.get('name')) for t in E.parse(sys.argv[1]).iter('testcase') if t.find('failure') is not None]" "$f" || true
