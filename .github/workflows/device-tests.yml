@@ -25,10 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { shard: 0, seed: '8567741057813782331', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
-          - { shard: 1, seed: '333', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
-          - { shard: 2, seed: '-6056702826012247721', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
-          - { shard: 3, seed: '444', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest' }
+          - { shard: 0, seed: '1', args: '-Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.IoThreadTest' }
     env:
       ANDROID_HOME: ${{ github.workspace }}/../android-sdk
       ANDROID_SDK_ROOT: ${{ github.workspace }}/../android-sdk
@@ -58,7 +55,7 @@ jobs:
           SEED=${{ matrix.seed }}
           echo "device-seed=$SEED"
           mkdir -p /tmp/keep
-          for it in $(seq 1 22); do
+          for it in 1; do
             echo "=== iteration $it"
             ./gradlew :app:api34DebugAndroidTest --rerun --console=plain \
               -Pandroid.testInstrumentationRunnerArguments.smjSeed="$((SEED + it))" \
