@@ -20,7 +20,7 @@ jobs:
   # does not cancel the others: the report job needs all four results.
   device-shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -58,12 +58,11 @@ jobs:
           SEED=${{ matrix.seed }}
           echo "device-seed=$SEED"
           mkdir -p /tmp/keep
-          for it in 1 2 3 4 5; do
+          for it in $(seq 1 18); do
             echo "=== iteration $it"
             ./gradlew :app:api34DebugAndroidTest --rerun --console=plain \
-              -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
-              -Pandroid.testInstrumentationRunnerArguments.shardIndex=0 \
+              -Pandroid.testInstrumentationRunnerArguments.smjSeed="$((SEED + it))" \
+              -Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhotoViewerTest \
               -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect || true
             for f in $(find app/build/outputs/androidTest-results -type f -name '*.xml'); do
               if grep -q '<failure' "$f"; then echo "### FAILURE in iteration $it: $f"; sed -n '/<failure/,/<\/failure>/p' "$f" | head -150; fi
