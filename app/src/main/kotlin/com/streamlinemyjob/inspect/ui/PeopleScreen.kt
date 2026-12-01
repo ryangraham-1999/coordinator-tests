@@ -36,6 +36,7 @@ import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.core.People
 import com.streamlinemyjob.inspect.people.ContactPick
 import com.streamlinemyjob.inspect.data.PersonWithActions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** What one row of the phone book shows (4.9). */
@@ -74,6 +75,8 @@ class PeopleViewModel(private val container: AppContainer) : ViewModel() {
             empty = people.isEmpty()
             loaded = true
             refresh()
+            // The first search folds every person's text (NFKD); do that now, off the main thread, so the first keystroke does not wait for it.
+            launch(Dispatchers.Default) { entries.forEach { it.searchText; it.digits; it.sortKey } }
         }
     }
 
@@ -99,6 +102,7 @@ class PeopleViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun search(text: String) {
+        if (text == query) return // the same text again (clearing an empty box): nothing to search, and no 2,000 new rows to draw
         query = text
         refresh()
     }
@@ -109,6 +113,7 @@ class PeopleViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun refresh() {
+        val tr0 = System.nanoTime()
         shown = People.search(entries, query, filter).map { e ->
             val p = byId.getValue(e.id)
             PersonRowItem(
@@ -119,6 +124,7 @@ class PeopleViewModel(private val container: AppContainer) : ViewModel() {
                 PeopleText.jobsLine(p.actions.map { it.name to it.isDefault }),
             )
         }
+        android.util.Log.i("S3.5", "PHONE_BOOK_2000 refresh_ms=${(System.nanoTime() - tr0) / 1_000_000} shown=${shown.size} query='$query'")
     }
 }
 

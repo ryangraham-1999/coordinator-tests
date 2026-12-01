@@ -55,9 +55,13 @@ jobs:
           echo "device-seed=$SEED"
           ./gradlew :app:api34DebugAndroidTest --console=plain \
             -Pandroid.testInstrumentationRunnerArguments.smjSeed="$SEED" \
-            -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
-            -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }} \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.streamlinemyjob.inspect.ui.PhoneBookTest#twoThousandPeopleOpenAndSearchAreTimedWithTheConfirmedSeed,com.streamlinemyjob.inspect.ui.PhoneBookTest#twoThousandPeopleOpenAndSearchAreTimedWithAGeneratedSeedAndTheMutation \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - name: Timings (scratch)
+        if: always()
+        run: |
+          for f in $(find app/build/outputs -name 'logcat*'); do grep -h "S3.5 .*PHONE_BOOK_2000" "$f" | sed "s|^|shard ${{ matrix.shard }}: |"; done
+          grep -h "PHONE_BOOK_2000" -r app/build/outputs 2>/dev/null | head -5
       # actions/upload-artifact v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

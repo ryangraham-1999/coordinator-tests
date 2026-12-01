@@ -131,9 +131,27 @@ object LookCheck {
         if (w >= 47.5f && h >= 47.5f) null else Failure(TOUCH, describe(n), "%.1f x %.1f dp".format(w, h))
     }
 
+    /**
+     * True when everything the node shows is emoji or symbols. An emoji is drawn in its own artwork colours and ignores the text colour, so its
+     * darkest pixel says nothing about the colour the app chose (a black wrench measures #797979, 4.17:1). A node that mixes words and emoji is still judged.
+     */
+    fun emojiOnly(n: SemanticsNode): Boolean {
+        val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: return false
+        var seen = false
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            if (Character.isWhitespace(cp) || cp == 0x200D || cp == 0xFE0F || cp == 0x20E3 || cp in 0x1F3FB..0x1F3FF) continue
+            if (Character.getType(cp) != Character.OTHER_SYMBOL.toInt()) return false
+            seen = true
+        }
+        return seen
+    }
+
     fun contrast(nodes: List<SemanticsNode>, bitmap: Bitmap, density: Float): List<Failure> = nodes.filter {
         it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text.isNotBlank() } == true &&
-            !it.config.contains(SemanticsProperties.Disabled) && !inSkipped(it)
+            !it.config.contains(SemanticsProperties.Disabled) && !inSkipped(it) && !emojiOnly(it)
     }.mapNotNull { n ->
         val b = n.boundsInRoot
         // Cut by the edge of the screen (or of a scrolling area): only part of it shows, so its text cannot be judged until it is scrolled into full view.

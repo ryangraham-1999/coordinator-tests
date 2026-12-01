@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.streamlinemyjob.inspect.TestHooks
 import com.streamlinemyjob.inspect.core.People
@@ -516,8 +518,15 @@ class PhoneBookTest {
             val query = String(cps, 0, minOf(4, cps.size))
             val expected = People.search(everyone, query, People.Filter.ALL).size
             val t1 = System.nanoTime()
-            compose.typeInto("people-search", query)
+            val node = compose.waitForTag("people-search")
+            val ta = System.nanoTime()
+            node.performTextClearance()
+            val tb = System.nanoTime()
+            node.performTextInput(query)
+            val tc = System.nanoTime()
             waitForText("people-count", PeopleText.count(expected))
+            val td = System.nanoTime()
+            android.util.Log.i("S3.5", "PHONE_BOOK_2000 phases wait_ms=${(ta - t1) / 1_000_000} clear_ms=${(tb - ta) / 1_000_000} input_ms=${(tc - tb) / 1_000_000} wait_text_ms=${(td - tc) / 1_000_000}")
             val searchMs = (System.nanoTime() - t1) / 1_000_000
             val line = "PHONE_BOOK_2000 open_ms=$openMs search_ms=$searchMs query_matches=$expected"
             println(line)
