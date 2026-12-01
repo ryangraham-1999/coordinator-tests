@@ -194,6 +194,13 @@ fun VehicleScreen(
                     },
                 )
             }
+            items(vm.inspections, key = { it.id }) { inspection ->
+                TapRow(onClick = { openInspection(inspection.id) }, modifier = Modifier.testTag("inspection-row:${inspection.id}")) {
+                    Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
+                    Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
             item(key = "notes") {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Text("Notes", style = MaterialTheme.typography.titleMedium)
@@ -216,14 +223,6 @@ fun VehicleScreen(
                         TextButton(onClick = { vm.noteToDelete = note }, modifier = Modifier.testTag("vehicle-note-delete:${note.id}")) { Text("Delete") }
                     }
                     Text(note.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("vehicle-note-text:${note.id}"))
-                }
-                HorizontalDivider()
-            }
-            item(key = "inspections-head") { Text("Inspections", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
-            items(vm.inspections, key = { it.id }) { inspection ->
-                TapRow(onClick = { openInspection(inspection.id) }, modifier = Modifier.testTag("inspection-row:${inspection.id}")) {
-                    Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
-                    Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyMedium)
                 }
                 HorizontalDivider()
             }
