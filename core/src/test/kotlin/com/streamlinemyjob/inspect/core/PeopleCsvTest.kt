@@ -22,7 +22,7 @@ class PeopleCsvTest {
         val text = "Name,Company name,Phone,Email,Internal\n" +
             "\"Smith, John\",Kerr Dents,07700 900123,john@example.co.uk,no\n" +
             "Zoë O’Neill,,+44 7700 900456,,yes\n" +
-            ",Valeter Co,07700 900789,,no\n" +
+            ",Valeter Co,07700 900789,,yes\n" +
             "\n" +
             "Pat Doyle,,,,maybe\n"
         val p = ready(text)
@@ -219,7 +219,7 @@ class PeopleCsvTest {
 
     @Test
     fun companyHeadingsFromGoogleAndOutlookFillTheCompanyName() {
-        for (h in listOf("Job title", "Company name", "Company", "Organization Name", "Organization 1 - Name")) {
+        for (h in listOf("Job title", "Company name", "Company", "Organization")) {
             val p = ready("Name,$h,Phone,Email,Internal\nAnn Lee,Kerr Dents,07700 900123,,yes\n")
             assertEquals(h, "Kerr Dents", p.toAdd.single().jobTitle)
         }

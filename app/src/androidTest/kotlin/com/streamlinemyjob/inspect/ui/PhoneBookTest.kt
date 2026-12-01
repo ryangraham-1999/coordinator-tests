@@ -522,6 +522,7 @@ class PhoneBookTest {
 
     @Test fun theWhatsappSwitchChangesWhatTheTextButtonOpens() {
         setUp(rnd("whatsapp"), false)
+        TestHooks.recordOutside()
         launch().use { scenario ->
             openPhoneBook()
             val unique = "Wa Wendy " + rnd("whatsapp.n").nextInt(1_000_000)

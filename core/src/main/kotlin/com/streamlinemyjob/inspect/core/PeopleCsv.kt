@@ -169,7 +169,7 @@ object PeopleCsv {
         Field.FIRST to setOf("first name", "given name"),
         Field.MIDDLE to setOf("middle name", "additional name"),
         Field.LAST to setOf("last name", "family name", "surname"),
-        Field.TITLE to setOf("job title", "organization title", "organisation title", "organization 1 - title", "company name", "company", "organization", "organisation", "organization name", "organisation name", "organization 1 - name"),
+        Field.TITLE to setOf("job title", "organization title", "organisation title", "organization 1 - title", "company name", "company", "organization", "organisation"),
         Field.DOES to setOf("who answers"),
         Field.PHONE to setOf(
             "phone", "mobile", "mobile phone", "phone 1 - value", "primary phone", "business phone",

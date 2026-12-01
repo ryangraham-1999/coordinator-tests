@@ -97,7 +97,7 @@ class ImportTest {
             "Name,Company name,Phone,Email,Internal",
             "\"Smith$tag, John\",Kerr Dents,07700 900123,john$tag@example.co.uk,no",
             "Zoë O’Neill $tag,,+44 7700 900456,,yes",
-            ",Valeter Co,07700 900789,,no",
+            ",Valeter Co,07700 900789,,yes",
             "",
             "Pat Doyle $tag,,,,maybe",
         )
