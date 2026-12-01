@@ -30,6 +30,15 @@ object TestHooks {
         container.themeDir.deleteRecursively()
         container.deleteDatabaseFile()
         container.open(seedJson, linksJson)
+        // The restore offer on the home menu is for a real fresh install; the tests that want it turn it back on (useRestoreOffer).
+        container.restoreOfferDone(true)
+        container.forgetBackupTimes()
+        container.backupDelayMs = 2_000L
+    }
+
+    /** Shows the home menu's restore offer again (as on a fresh install), or hides it. */
+    fun useRestoreOffer(wanted: Boolean) {
+        container.restoreOfferDone(!wanted)
     }
 
     /**

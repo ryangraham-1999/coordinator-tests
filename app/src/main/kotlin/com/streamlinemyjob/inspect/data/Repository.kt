@@ -653,6 +653,21 @@ class Repository(
         Ok("")
     }
 
+    /** The picked backup folder's tree URI string, or null while the backup copy is off ([DbBackup]). */
+    fun backupFolder(): String? = settings.get(AppSetting.BACKUP_FOLDER)
+
+    /** Saves the picked backup folder's tree URI string, which turns the backup copy on. */
+    fun setBackupFolder(treeUri: String): Result<String> = write {
+        settings.set(AppSetting(AppSetting.BACKUP_FOLDER, treeUri))
+        Ok(treeUri)
+    }
+
+    /** Turns the backup copy off. The copy already in the folder is not touched. */
+    fun clearBackupFolder(): Result<String> = write {
+        settings.delete(AppSetting.BACKUP_FOLDER)
+        Ok("")
+    }
+
     // ---- Theme (stage 4 design 4.5) ----
 
     private fun readTheme(): ThemeSettings.Read =

@@ -10,6 +10,7 @@ import com.streamlinemyjob.inspect.photo.CameraSource
 import com.streamlinemyjob.inspect.photo.CameraXSource
 import com.streamlinemyjob.inspect.photo.PhotoFolder
 import com.streamlinemyjob.inspect.data.BundledDrawing
+import com.streamlinemyjob.inspect.data.DbBackup
 import com.streamlinemyjob.inspect.data.RegionLinkLoader
 import com.streamlinemyjob.inspect.data.Repository
 import com.streamlinemyjob.inspect.data.SeedLoader
@@ -142,6 +143,177 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
 
     @Volatile var galleryPickOverride: (() -> List<android.net.Uri>)? = null
 
+    // ---- The backup copy of the database (DbBackup; owner's request, 1 Dec 2026) ----
+
+    /** The picked backup folder's tree URI string, or null while the backup copy is off. Read from the database each time it opens. */
+    @Volatile var backupUri: String? = null
+        private set
+
+    /** The backup folder: whichever folder [backupUri] names. */
+    val backupFolder: PhotoFolder by lazy { AppPhotoFolder(appContext) { backupUri } }
+
+    /** When the last copy was saved and when one last failed (not data about a car, so kept in a small preferences file). */
+    private val backupPrefs by lazy { appContext.getSharedPreferences("backup", Context.MODE_PRIVATE) }
+
+    /** The single thread that writes the copies, so two never run at once. */
+    private val backupRunner = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "db-backup").apply { isDaemon = true }
+    }
+    private val backupLock = Any()
+    private var pendingBackup: java.util.concurrent.ScheduledFuture<*>? = null
+
+    /**
+     * How long after a change the copy is written, in milliseconds. Changes that follow each other inside this time (a photo and its row,
+     * several list edits) give one copy. Tests set it lower.
+     */
+    @Volatile var backupDelayMs: Long = BACKUP_DELAY_MS
+
+    /** Where the copy is made before it goes to the folder; the app's own cache. */
+    private val backupTmpDir: java.io.File get() = java.io.File(appContext.cacheDir, "backup")
+
+    /** When the last copy was saved (epoch milliseconds), or null if none has been saved on this install. */
+    fun lastBackupAt(): Long? = backupPrefs.getLong(LAST_OK, 0L).takeIf { it > 0L }
+
+    /** True when the last try to save a copy failed (the folder could not be reached or written). */
+    fun lastBackupFailed(): Boolean = backupPrefs.getLong(LAST_FAILED, 0L) > backupPrefs.getLong(LAST_OK, 0L)
+
+    /** Whether the home screen still offers to restore from a backup (a fresh install, until the owner restores or says no). */
+    fun restoreOfferWanted(): Boolean = !backupPrefs.getBoolean(OFFER_DONE, false)
+
+    /** Forgets when copies were saved or failed (the debug build's test reset). */
+    fun forgetBackupTimes() {
+        backupPrefs.edit().remove(LAST_OK).remove(LAST_FAILED).apply()
+    }
+
+    /** The owner restored or said "No thanks": the home screen stops offering. The debug build's test reset sets it too. */
+    fun restoreOfferDone(done: Boolean = true) {
+        backupPrefs.edit().putBoolean(OFFER_DONE, done).apply()
+    }
+
+    /** How many cars the open database holds. */
+    fun vehicleCount(): Int = database().openHelper.readableDatabase.query("SELECT COUNT(*) FROM vehicle").use { it.moveToFirst(); it.getInt(0) }
+
+    /** Called on every change to the database (Room's invalidation tracker): writes a copy [backupDelayMs] after the last change. */
+    private fun backupSoon() {
+        if (backupUri == null) return
+        synchronized(backupLock) {
+            pendingBackup?.cancel(false)
+            pendingBackup = backupRunner.schedule({ backupNow() }, backupDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun cancelPendingBackup() {
+        synchronized(backupLock) {
+            pendingBackup?.cancel(false)
+            pendingBackup = null
+        }
+    }
+
+    /**
+     * Writes a copy of the open database into the backup folder now, if the backup is on. Returns true when a copy was saved. A folder
+     * that cannot be reached is recorded ([lastBackupFailed]) and tried again on the next change. Never opens the database itself.
+     */
+    @Synchronized
+    fun backupNow(): Boolean {
+        val current = db ?: return false
+        if (backupUri == null) return false
+        return try {
+            if (!backupFolder.isReady()) throw java.io.IOException("the backup folder cannot be reached")
+            DbBackup.write(current, backupTmpDir, backupFolder)
+            backupPrefs.edit().putLong(LAST_OK, System.currentTimeMillis()).apply()
+            true
+        } catch (e: Exception) {
+            backupPrefs.edit().putLong(LAST_FAILED, System.currentTimeMillis()).apply()
+            false
+        }
+    }
+
+    /**
+     * Turns the backup copy on in the folder [treeUri]: keeps the app's access to it ([keepAccess]), checks the folder can be written,
+     * saves the setting and writes the first copy at once. A folder that cannot be used leaves the setting as it was.
+     */
+    fun turnBackupOn(treeUri: android.net.Uri, keepAccess: (android.net.Uri) -> Unit): com.streamlinemyjob.inspect.data.Result<String> {
+        try {
+            keepAccess(treeUri)
+            val folder = com.streamlinemyjob.inspect.photo.SafPhotoFolder(appContext, treeUri)
+            if (!folder.isReady()) return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.PHOTO_FOLDER_UNUSABLE, "not writable")
+            folder.delete(PhotoFolder.WRITE_TEST)
+            folder.write(PhotoFolder.WRITE_TEST, ByteArray(0))
+            folder.delete(PhotoFolder.WRITE_TEST)
+        } catch (e: Exception) {
+            return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.PHOTO_FOLDER_UNUSABLE, e.javaClass.simpleName)
+        }
+        val saved = repository().setBackupFolder(treeUri.toString())
+        if (saved !is com.streamlinemyjob.inspect.data.Ok) return saved
+        backupUri = treeUri.toString()
+        cancelPendingBackup()
+        if (!backupNow()) return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.BACKUP_WRITE, "first copy")
+        return saved
+    }
+
+    /** Turns the backup copy off. The copy already in the folder stays there. */
+    fun turnBackupOff(): com.streamlinemyjob.inspect.data.Result<String> {
+        val result = repository().clearBackupFolder()
+        if (result is com.streamlinemyjob.inspect.data.Ok) {
+            backupUri = null
+            cancelPendingBackup()
+        }
+        return result
+    }
+
+    /**
+     * Replaces every record in the app with the backup copy in the folder [treeUri] (after a reinstall, or from Settings). Keeps the app's
+     * access to the folder, looks for a whole copy this version of the app can open, puts it in place of the database and opens it (Room
+     * upgrades a copy made by an older version). If the copy does not open, the database from before is put back. On success the backup
+     * stays on, in that folder. Returns how many cars the copy holds.
+     */
+    @Synchronized
+    fun restoreFrom(treeUri: android.net.Uri, keepAccess: (android.net.Uri) -> Unit): com.streamlinemyjob.inspect.data.Result<Int> {
+        val codes = com.streamlinemyjob.inspect.data.RepoCodes
+        val folder = try {
+            keepAccess(treeUri)
+            com.streamlinemyjob.inspect.photo.SafPhotoFolder(appContext, treeUri)
+        } catch (e: Exception) {
+            return com.streamlinemyjob.inspect.data.Refused(codes.PHOTO_FOLDER_UNUSABLE, e.javaClass.simpleName)
+        }
+        val version = database().openHelper.readableDatabase.version
+        val found = try {
+            DbBackup.find(folder, backupTmpDir, version)
+        } catch (e: Exception) {
+            return com.streamlinemyjob.inspect.data.Refused(codes.PHOTO_FOLDER_UNUSABLE, e.javaClass.simpleName)
+        }
+        val usable = when (found) {
+            is DbBackup.Found.Usable -> found
+            is DbBackup.Found.TooNew -> return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_TOO_NEW, "${found.version}")
+            DbBackup.Found.Damaged -> return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, "")
+            DbBackup.Found.None -> return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_NONE, "")
+        }
+        cancelPendingBackup()
+        val dbFile = appContext.getDatabasePath(AppDatabase.FILE_NAME)
+        close()
+        try {
+            DbBackup.install(usable.file, dbFile)
+        } catch (e: Exception) {
+            open(SeedLoader.bundledSeed(appContext))
+            return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, e.javaClass.simpleName)
+        } finally {
+            usable.file.delete()
+        }
+        try {
+            open(SeedLoader.bundledSeed(appContext))
+        } catch (e: Exception) {
+            close()
+            DbBackup.putBack(dbFile)
+            open(SeedLoader.bundledSeed(appContext))
+            return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, e.javaClass.simpleName)
+        }
+        DbBackup.dropKept(dbFile)
+        repository().setBackupFolder(treeUri.toString())
+        backupUri = treeUri.toString()
+        restoreOfferDone()
+        return com.streamlinemyjob.inspect.data.Ok(usable.vehicles)
+    }
+
     /** Free space in the photo folder's volume, or the hook's figure. */
     fun freeBytes(): Long = freeBytesOverride ?: photoFolder.freeBytes()
 
@@ -176,6 +348,13 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
         RegionLinkLoader.run(opened, drawing, links)
         db = opened
         repo = null
+        backupUri = opened.appSettingDao().get(AppSetting.BACKUP_FOLDER)
+        // Every change to any table asks for a fresh backup copy (it is written only while the backup is on).
+        opened.invalidationTracker.addObserver(object : androidx.room.InvalidationTracker.Observer(DbBackup.TABLES) {
+            override fun onInvalidated(tables: Set<String>) {
+                if (db === opened) backupSoon()
+            }
+        })
         themeChanged(com.streamlinemyjob.inspect.core.ThemeSettings.from(opened.appSettingDao().all().associate { it.key to it.value }).settings)
         sweepParts()
         return opened
@@ -196,6 +375,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     /** Closes the database if it is open; the next [database] call opens it again from its file. */
     @Synchronized
     fun close() {
+        cancelPendingBackup()
         db?.close()
         db = null
         repo = null
@@ -206,5 +386,12 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     fun deleteDatabaseFile() {
         close()
         appContext.deleteDatabase(AppDatabase.FILE_NAME)
+    }
+
+    private companion object {
+        const val BACKUP_DELAY_MS = 2_000L
+        const val LAST_OK = "last_ok"
+        const val LAST_FAILED = "last_failed"
+        const val OFFER_DONE = "restore_offer_done"
     }
 }

@@ -30,6 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -109,6 +111,20 @@ fun HomeScreen(container: AppContainer, openVehicle: (String) -> Unit, openRoute
                 modifier = Modifier.fillMaxWidth().padding(16.dp).testTag("home-search"),
             )
             if (vm.query.isEmpty()) {
+                // After a fresh install (no cars, backup off), offer to bring the records back from a backup until the owner answers.
+                var offer by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    offer = io { container.restoreOfferWanted() && container.backupUri == null && container.vehicleCount() == 0 }
+                }
+                if (offer) {
+                    RestoreOffer(
+                        onRestore = { openRoute(Routes.BACKUP) },
+                        onNoThanks = {
+                            offer = false
+                            container.restoreOfferDone()
+                        },
+                    )
+                }
                 Tiles(openRoute)
             } else {
                 Results(vm, openVehicle)

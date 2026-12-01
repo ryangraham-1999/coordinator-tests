@@ -59,7 +59,7 @@ class DirPhotoFolder(private val dir: File) : PhotoFolder {
     }
 
     override fun list(): List<PhotoFolder.Entry> = allFiles()
-        .filter { it.name != PhotoFolder.NOMEDIA && it.name != PhotoFolder.WRITE_TEST }
+        .filter { it.name != PhotoFolder.NOMEDIA && it.name != PhotoFolder.WRITE_TEST && !com.streamlinemyjob.inspect.data.DbBackup.isBackupName(it.name) }
         .map { PhotoFolder.Entry(rel(it), it.length()) }
         .sortedBy { it.relPath }
 

@@ -172,6 +172,9 @@ data class AppSetting(
     companion object {
         /** The picked photo folder's tree URI string (4.12): the only URI the database stores. */
         const val PHOTO_FOLDER = "photo_folder"
+
+        /** The picked backup folder's tree URI string ([DbBackup]); no row means the backup copy is off. */
+        const val BACKUP_FOLDER = "backup_folder"
     }
 }
 

@@ -122,11 +122,11 @@ private fun SectionHeading(id: String, text: String) {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
-        // Sections (T8): Look, Lists, Car drawing, People, Photos. One scrolling list, so every row is reached with `settings-scroll`.
+        // Sections (T8): Look, Lists, Car drawing, People, Photos, Backup. One scrolling list, so every row is reached with `settings-scroll`.
         LazyColumn(Modifier.fillMaxWidth().testTag("settings-scroll")) {
             item(key = "section-look") { SectionHeading("look", "Look") }
             item(key = "theme") {
@@ -196,6 +196,14 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                     TextButton(onClick = openPhotoFolder, modifier = Modifier.heightIn(min = 48.dp).testTag("storage-folder-change")) {
                         Text(if (vm.folderName == null) "Pick folder" else "Change")
                     }
+                }
+                HorizontalDivider()
+            }
+            item(key = "section-backup") { SectionHeading("backup", "Backup") }
+            item(key = "backup") {
+                TapRow(onClick = openBackup, modifier = Modifier.testTag("open-backup")) {
+                    Text("Backup", style = MaterialTheme.typography.titleMedium)
+                    Text("Keep a copy of your records that stays if the app is uninstalled, and restore it", style = MaterialTheme.typography.bodyMedium)
                 }
                 HorizontalDivider()
             }

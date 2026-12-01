@@ -41,4 +41,24 @@ class WhoAnswersMigrationTest {
             }
         }
     }
+
+    /** A backup taken before version 7 is still offered by the restore and, once copied into place, opens and upgrades. */
+    @Test
+    fun aBackupTakenAtVersion6IsUsableAndUpgradesOnOpen() {
+        val name = "who-answers-backup-${UUID.randomUUID()}.db"
+        helper.createDatabase(name, 6).use { db ->
+            db.execSQL(
+                "INSERT INTO person (id, name, name_key, job_title, does, phone, email, internal, created_at, updated_at) VALUES ('p', 'Pat', 'pat', 'Fitter', 'Paint', NULL, NULL, 0, 1, 2)",
+            )
+        }
+        val file = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getDatabasePath(name)
+        val found = DbBackup.check(file, name, 7)
+        assertEquals("a version 6 copy is usable by version 7", 6, (found as DbBackup.Found.Usable).version)
+        helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7).use { db ->
+            db.query("SELECT does, whatsapp, job_title FROM person").use { c ->
+                assertEquals(1, c.count); c.moveToFirst()
+                assertEquals(listOf(true, 0, "Fitter"), listOf(c.isNull(0), c.getInt(1), c.getString(2)))
+            }
+        }
+    }
 }
