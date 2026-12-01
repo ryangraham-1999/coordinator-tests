@@ -41,6 +41,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -125,7 +128,7 @@ fun ScreenFrame(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.offMainProbe("frame:$title").fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), content = content)
             if (scroll != null) ScrollCue(scroll, Modifier.align(Alignment.BottomEnd))
         }
@@ -175,3 +178,21 @@ fun ErrorText(message: String?) {
 
 /** Runs a repository call off the main thread (the repository's calls block). */
 suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+
+/** Investigation only: logs a stack whenever this node is measured, placed, drawn or has its semantics read off the main thread. */
+fun Modifier.offMainProbe(where: String): Modifier = this
+    .layout { m, c ->
+        offMainProbe("$where measure")
+        val p = m.measure(c)
+        layout(p.width, p.height) { offMainProbe("$where place"); p.place(0, 0) }
+    }
+    .drawWithContent { offMainProbe("$where draw"); drawContent() }
+    .semantics { offMainProbe("$where semantics") }
+
+fun offMainProbe(what: String) {
+    if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+        val t = Thread.currentThread()
+        android.util.Log.e("OFFMAIN", "$what on thread ${t.name} id=${t.id}", Throwable())
+    }
+}
