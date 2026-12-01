@@ -38,7 +38,8 @@ interface PhotoFolder {
 
     /**
      * Every file in the folder: those in the folder itself and those in its reg subfolders (one level down), sorted by
-     * path. `.nomedia` and `.coordinator-test` are left out (4.12); `.part` files are listed.
+     * path. `.nomedia` and `.coordinator-test` are left out (4.12), and so are the database backup's own files in the folder itself
+     * (`DbBackup.isBackupName`, as the owner may keep the backup in the photo folder); `.part` files are listed.
      */
     fun list(): List<Entry>
 

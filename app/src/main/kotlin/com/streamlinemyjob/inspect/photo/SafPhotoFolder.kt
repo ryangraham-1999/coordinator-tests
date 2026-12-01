@@ -170,7 +170,7 @@ class SafPhotoFolder(context: Context, private val treeUri: Uri) : PhotoFolder {
     }
 
     override fun list(): List<PhotoFolder.Entry> = allFiles()
-        .filter { (_, d) -> d.name != PhotoFolder.NOMEDIA && d.name != PhotoFolder.WRITE_TEST }
+        .filter { (_, d) -> d.name != PhotoFolder.NOMEDIA && d.name != PhotoFolder.WRITE_TEST && !com.streamlinemyjob.inspect.data.DbBackup.isBackupName(d.name) }
         .map { (path, d) -> PhotoFolder.Entry(path, d.size ?: throw IOException("the provider gave no length for $path")) }
         .sortedBy { it.relPath }
 

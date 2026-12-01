@@ -26,6 +26,7 @@ object Routes {
     const val LIST_EDITOR = "list/{listId}"
     const val REGION_LINKS = "region-links"
     const val THEME = "theme"
+    const val BACKUP = "backup"
     const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}&gallery={gallery}"
     const val CAMERA = "camera/{findingId}"
     const val PHOTO = "photo/{photoId}"
@@ -166,9 +167,11 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 openPhotoFolder = { nav.navigate(Routes.photoFolder(changing = true)) },
                 openWhoDoesWhat = { nav.navigate(Routes.WHO_DOES_WHAT) },
                 openTheme = { nav.navigate(Routes.THEME) },
+                openBackup = { nav.navigate(Routes.BACKUP) },
             )
         }
         composable(Routes.THEME) { ThemeScreen(container) }
+        composable(Routes.BACKUP) { BackupScreen(container) }
         composable(Routes.WHO_DOES_WHAT) { WhoDoesWhatScreen(container) }
         composable(Routes.PHOTO_FOLDER, arguments = listOf(optional("changing"), optional("then"), optional("gallery"))) { entry ->
             val then = entry.arguments?.getString("then")

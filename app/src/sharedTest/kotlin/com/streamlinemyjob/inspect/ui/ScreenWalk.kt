@@ -62,6 +62,7 @@ object ScreenWalk {
         Entry(Routes.PHOTO, "photo") { nav, w -> nav.navigate(Routes.photo(w.photoId)) },
         Entry(Routes.SETTINGS, "settings") { nav, _ -> nav.navigate(Routes.SETTINGS) },
         Entry(Routes.THEME, "theme") { nav, _ -> nav.navigate(Routes.THEME) },
+        Entry(Routes.BACKUP, "backup") { nav, _ -> nav.navigate(Routes.BACKUP) },
         Entry(Routes.LIST_EDITOR, "list-editor") { nav, w -> nav.navigate(Routes.listEditor(w.listId)) },
         Entry(Routes.REGION_LINKS, "region-links") { nav, _ -> nav.navigate(Routes.REGION_LINKS) },
         Entry(Routes.PHOTO_FOLDER, "photo-folder") { nav, _ -> nav.navigate(Routes.photoFolder(changing = true)) },

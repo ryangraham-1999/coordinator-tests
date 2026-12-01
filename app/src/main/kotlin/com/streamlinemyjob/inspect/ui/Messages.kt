@@ -31,6 +31,12 @@ object Messages {
     /** 4.12: a picked folder that cannot be written. */
     const val PHOTO_FOLDER_UNUSABLE = "That folder can't be used. Pick another one."
 
+    /** The backup copy of the database (owner's request, 1 Dec 2026). */
+    const val BACKUP_WRITE = "The backup copy could not be saved in that folder. Pick another one."
+    const val BACKUP_NONE = "There is no Coordinator backup in that folder. Pick the folder the backup is in."
+    const val BACKUP_DAMAGED = "The backup in that folder is damaged and can't be used. Nothing was changed."
+    const val BACKUP_TOO_NEW = "That backup was made by a newer version of the app. Update the app, then try again. Nothing was changed."
+
     /** 4.5: what the owner sees for a photo that could not be saved (`PHOTO_TOO_BIG`, `PHOTO_BAD`, `PHOTO_WRITE`, `CAMERA_CAPTURE`). */
     const val PHOTO_NOT_SAVED = "The photo could not be saved. Try again."
     const val PHOTO_LIMIT = "This finding has 20 photos, the most it can hold."
@@ -79,6 +85,10 @@ object Messages {
         code == RepoCodes.LAST_AREA_VALUE -> LAST_AREA_VALUE
         code == RepoCodes.PHOTO_FOLDER_UNUSABLE -> PHOTO_FOLDER_UNUSABLE
         code == RepoCodes.PHOTO_LIMIT -> PHOTO_LIMIT
+        code == RepoCodes.BACKUP_WRITE -> BACKUP_WRITE
+        code == RepoCodes.BACKUP_NONE -> BACKUP_NONE
+        code == RepoCodes.BACKUP_DAMAGED -> BACKUP_DAMAGED
+        code == RepoCodes.BACKUP_TOO_NEW -> BACKUP_TOO_NEW
         code == Photos.PHOTO_TOO_BIG || code == RepoCodes.PHOTO_BAD || code == RepoCodes.PHOTO_WRITE ||
             code == RepoCodes.CAMERA_CAPTURE -> PHOTO_NOT_SAVED
         code == Codes.PERSON_NAME_EMPTY -> PERSON_NAME_EMPTY

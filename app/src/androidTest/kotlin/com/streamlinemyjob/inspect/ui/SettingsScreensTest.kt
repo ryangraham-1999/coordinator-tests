@@ -31,6 +31,7 @@ import com.streamlinemyjob.inspect.testdata.RegGenerator
 import com.streamlinemyjob.inspect.testdata.SeedGenerator
 import com.streamlinemyjob.inspect.testdata.Snapshot
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.WAIT_MS
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollListTo
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.back
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
@@ -112,30 +113,10 @@ class SettingsScreensTest {
     private fun keysOf(s: Snapshot, listId: String?): Set<String> =
         if (listId == null) s.lists.map { it.nameKey }.toSet() else s.values.filter { it.listId == listId }.map { it.nameKey }.toSet()
 
-    /**
-     * Scrolls the lazy list [scroll] to the row tagged [tag]. The Settings list exists, empty, before its
-     * rows are loaded (and a new row appears a moment after the write), and `performScrollToNode` fails
-     * at once if the row is not in the list yet, so it is tried again until the row is there. It still
-     * fails with the same error if the row never shows up within [WAIT_MS].
-     */
+    /** Scrolls the lazy list [scroll] to the row tagged [tag]; waits until the list has loaded and stopped growing (`ScreenTestSupport.scrollListTo`). */
     private fun ComposeTestRule.scrollTo(scroll: String, tag: String) {
         waitForTag(scroll)
-        var last: AssertionError? = null
-        val found = try {
-            waitUntil(WAIT_MS) {
-                try {
-                    onNodeWithTag(scroll).performScrollToNode(hasTestTag(tag))
-                    true
-                } catch (e: AssertionError) {
-                    last = e
-                    false
-                }
-            }
-            true
-        } catch (e: ComposeTimeoutException) {
-            false
-        }
-        if (!found) throw AssertionError("the row $tag did not show up in $scroll within ${WAIT_MS} ms", last)
+        scrollListTo(scroll, tag)
         waitForTag(tag)
     }
 

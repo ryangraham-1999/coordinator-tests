@@ -146,6 +146,9 @@ object People {
             fold(listOfNotNull(name, jobTitle, does, email).plus(actionNames).joinToString("\n"))
         }
         val digits: String by lazy { phone?.let { phoneDigits(it) } ?: "" }
+
+        /** The order key (4.3), worked out once per person: sorting asks for it on every comparison, and it folds the name each time. */
+        val sortKey: SortKey by lazy { SortKey(Text.key(name), fold(name), id) }
     }
 
     enum class Filter { ALL, INTERNAL, EXTERNAL, CONTRACTORS }
@@ -153,10 +156,11 @@ object People {
     private val DIGIT_WORD = Regex("[0-9 +().\\-]+")
 
     /** 4.3: every word of the query must match; an empty query matches everyone. */
-    fun matches(query: String, person: Entry): Boolean {
-        val words = fold(query).split(' ').filter { it.isNotEmpty() }
-        return words.all { w -> wordMatches(w, person) }
-    }
+    fun matches(query: String, person: Entry): Boolean = matchesWords(queryWords(query), person)
+
+    private fun queryWords(query: String): List<String> = fold(query).split(' ').filter { it.isNotEmpty() }
+
+    private fun matchesWords(words: List<String>, person: Entry): Boolean = words.all { w -> wordMatches(w, person) }
 
     private fun wordMatches(word: String, person: Entry): Boolean {
         if (word in person.searchText) return true
@@ -181,9 +185,11 @@ object People {
             compareValuesBy(this, other, { it.nameKey }, { it.folded }, { it.id })
     }
 
-    fun sortKey(person: Entry): SortKey = SortKey(Text.key(person.name), fold(person.name), person.id)
+    fun sortKey(person: Entry): SortKey = person.sortKey
 
     /** The filter and the query combined, in 4.3's order. */
-    fun search(people: List<Entry>, query: String, filter: Filter): List<Entry> =
-        people.filter { passes(filter, it) && matches(query, it) }.sortedBy { sortKey(it) }
+    fun search(people: List<Entry>, query: String, filter: Filter): List<Entry> {
+        val words = queryWords(query) // folded once, not once per person
+        return people.filter { passes(filter, it) && matchesWords(words, it) }.sortedBy { it.sortKey }
+    }
 }

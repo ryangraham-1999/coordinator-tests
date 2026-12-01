@@ -120,6 +120,12 @@ object RepoCodes {
     /** 4.5: the file or the row could not be written; the detail is the exception's class. */
     const val PHOTO_WRITE = "PHOTO_WRITE"
 
+    /** The backup copy (DbBackup): it could not be written; no copy in the picked folder; a copy that is not whole; a copy from a newer app. */
+    const val BACKUP_WRITE = "BACKUP_WRITE"
+    const val BACKUP_NONE = "BACKUP_NONE"
+    const val BACKUP_DAMAGED = "BACKUP_DAMAGED"
+    const val BACKUP_TOO_NEW = "BACKUP_TOO_NEW"
+
     /** 4.5, 4.7: the camera did not hand back a shot (the capture failed); nothing is saved. */
     const val CAMERA_CAPTURE = "CAMERA_CAPTURE"
 

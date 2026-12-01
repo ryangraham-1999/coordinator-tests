@@ -14,6 +14,7 @@ import com.streamlinemyjob.inspect.ui.DrawingTestSupport.has
 import com.streamlinemyjob.inspect.ui.DrawingTestSupport.isSelectedNow
 import com.streamlinemyjob.inspect.ui.DrawingTestSupport.tapUnits
 import com.streamlinemyjob.inspect.ui.DrawingTestSupport.waitSelected
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollListTo
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.back
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
@@ -70,7 +71,7 @@ class RegionLinksTest {
 
         launch().use { scenario ->
             compose.openFromHome("settings")
-            compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("open-region-links"))
+            compose.scrollListTo("settings-scroll", "open-region-links")
             compose.activate("open-region-links")
             compose.waitForTag("car-drawing")
             assertFalse(has(compose, "link-change"))
