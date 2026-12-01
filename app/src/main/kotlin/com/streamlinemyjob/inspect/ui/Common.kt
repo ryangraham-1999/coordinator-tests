@@ -177,7 +177,12 @@ fun ErrorText(message: String?) {
 }
 
 /** Runs a repository call off the main thread (the repository's calls block). */
-suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+suspend fun <T> io(block: () -> T): T =
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+        withContext(Dispatchers.Main.immediate) { withContext(Dispatchers.IO) { block() } }
+    } else {
+        withContext(Dispatchers.IO) { block() }
+    }
 
 
 /** Investigation only: logs a stack whenever this node is measured, placed, drawn or has its semantics read off the main thread. */
