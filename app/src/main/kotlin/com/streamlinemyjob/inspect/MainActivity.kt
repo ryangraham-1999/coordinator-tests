@@ -80,7 +80,7 @@ object OffMainWatch {
                 try {
                     for ((t, stack) in Thread.getAllStackTraces()) {
                         if (t === main) continue
-                        val hit = stack.any { it.className.startsWith("androidx.compose.runtime.snapshots.SnapshotStateObserver") || it.className.startsWith("androidx.compose.ui.node.OwnerSnapshotObserver") || it.className.startsWith("androidx.compose.ui.node.MeasureAndLayoutDelegate") }
+                        val hit = stack.any { (it.className.startsWith("androidx.compose.runtime.snapshots.SnapshotStateObserver") && it.methodName == "observeReads") || it.className.startsWith("androidx.compose.runtime.Recomposer") || it.className.startsWith("androidx.compose.runtime.ComposerImpl") || it.className.startsWith("androidx.compose.ui.node.LayoutNode") || it.className.startsWith("androidx.compose.ui.node.MeasureAndLayoutDelegate") || it.className.startsWith("androidx.compose.ui.node.NodeChain") }
                         if (hit) {
                             val text = stack.take(60).joinToString("\n") { "    at $it" }
                             val key = t.name + stack.take(25).joinToString()
