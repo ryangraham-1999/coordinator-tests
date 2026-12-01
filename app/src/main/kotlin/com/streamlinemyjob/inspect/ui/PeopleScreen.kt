@@ -109,6 +109,7 @@ class PeopleViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun refresh() {
+        val tr0 = System.nanoTime()
         shown = People.search(entries, query, filter).map { e ->
             val p = byId.getValue(e.id)
             PersonRowItem(
@@ -119,6 +120,7 @@ class PeopleViewModel(private val container: AppContainer) : ViewModel() {
                 PeopleText.jobsLine(p.actions.map { it.name to it.isDefault }),
             )
         }
+        android.util.Log.i("S3.5", "PHONE_BOOK_2000 refresh_ms=${(System.nanoTime() - tr0) / 1_000_000} shown=${shown.size} query='$query'")
     }
 }
 
