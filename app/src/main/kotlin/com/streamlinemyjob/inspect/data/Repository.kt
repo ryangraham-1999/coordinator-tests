@@ -58,6 +58,7 @@ class Repository(
     private val settings = db.appSettingDao()
     private val persons = db.personDao()
     private val contractors = db.contractorDao()
+    private val types = db.inspectionTypeDao()
 
     private fun newId(): String = UUID.randomUUID().toString()
 
@@ -151,21 +152,23 @@ class Repository(
      * (detail `<mileage> <yyyy-mm-dd>` of the previous one) unless [confirmedLower]; then it is saved
      * and the warning comes back as data on [Ok].
      */
-    fun addInspection(vehicleId: String, rawDate: String, rawMileage: String, confirmedLower: Boolean = false): Result<String> = write {
+    fun addInspection(vehicleId: String, rawDate: String, rawMileage: String, confirmedLower: Boolean = false, typeId: String? = null): Result<String> = write {
         if (vehicles.get(vehicleId) == null) return@write Refused(RepoCodes.NOT_FOUND, vehicleId)
+        if (typeId != null && types.get(typeId) == null) return@write Refused(RepoCodes.NOT_FOUND, typeId)
         val createdAt = clock.millis()
         checkInspection(vehicleId, rawDate, rawMileage, createdAt, null, confirmedLower) { date, mileage, warning ->
             val id = newId()
-            inspections.insert(Inspection(id, vehicleId, Dates.toStored(date), mileage, createdAt))
+            inspections.insert(Inspection(id, vehicleId, Dates.toStored(date), mileage, createdAt, typeId))
             Ok(id, warning)
         }
     }
 
     /** As [addInspection], for an existing inspection; its own `created_at` places it among the others. */
-    fun editInspection(id: String, rawDate: String, rawMileage: String, confirmedLower: Boolean = false): Result<String> = write {
+    fun editInspection(id: String, rawDate: String, rawMileage: String, confirmedLower: Boolean = false, typeId: String? = null): Result<String> = write {
         val old = inspections.get(id) ?: return@write Refused(RepoCodes.NOT_FOUND, id)
+        if (typeId != null && types.get(typeId) == null) return@write Refused(RepoCodes.NOT_FOUND, typeId)
         checkInspection(old.vehicleId, rawDate, rawMileage, old.createdAt, id, confirmedLower) { date, mileage, warning ->
-            inspections.update(old.copy(date = Dates.toStored(date), mileage = mileage))
+            inspections.update(old.copy(date = Dates.toStored(date), mileage = mileage, typeId = typeId))
             Ok(id, warning)
         }
     }
@@ -209,6 +212,39 @@ class Repository(
     }
 
     fun inspection(id: String): Inspection? = inspections.get(id)
+
+    // ---- Inspection types (version 8): only added and hidden, never renamed or deleted ----
+
+    /** Every type in order, hidden ones included (Settings shows them all; the inspection form offers the visible ones). */
+    fun inspectionTypes(): List<InspectionType> = types.all()
+
+    /** The name of an inspection's type, or null when none was chosen. */
+    fun inspectionTypeName(typeId: String?): String? = typeId?.let { types.get(it)?.name }
+
+    /** Adds a type at the end. The same name as a hidden type shows that one again (`Ok(id, restored = true)`); as a visible one is `NAME_TAKEN`. */
+    fun addInspectionType(rawName: String): Result<String> = write {
+        val name = Text.checkName(rawName)
+        name.problems.firstOrNull()?.let { return@write Refused(it.code, it.detail) }
+        val all = types.all()
+        val same = all.firstOrNull { it.nameKey == name.key }
+        when {
+            same == null -> {
+                val id = newId()
+                types.insert(InspectionType(id, name.cleaned, name.key, (all.maxOfOrNull { it.position } ?: -1) + 1))
+                Ok(id)
+            }
+            same.hidden -> {
+                types.setHidden(same.id, false)
+                Ok(same.id, restored = true)
+            }
+            else -> Refused(Codes.NAME_TAKEN, same.id)
+        }
+    }
+
+    /** Hides or shows a type. Inspections already using a hidden type keep it. */
+    fun setInspectionTypeHidden(id: String, hidden: Boolean): Result<String> = write {
+        if (types.setHidden(id, hidden) == 0) Refused(RepoCodes.NOT_FOUND, id) else Ok(id)
+    }
 
     /** A vehicle's inspections: newest date first, then newest `created_at`. */
     fun inspectionsForVehicle(vehicleId: String): List<Inspection> =
@@ -1015,7 +1051,9 @@ class Repository(
 
     /** The cleaned fields of a person, or the refusal: field rules first (4.2), then Internal or External (choice 2). */
     private fun validFields(fields: PersonFields): Pair<Valid?, Refused?> {
-        val checked = People.checkPerson(fields.name, fields.jobTitle, fields.does, fields.phone, fields.email)
+        // An External entry may have no name when it has a company name (a shared company line): the company name stands in as the name.
+        val named = if (fields.internal == false && fields.name.isBlank() && !fields.jobTitle.isNullOrBlank()) fields.copy(name = fields.jobTitle) else fields
+        val checked = People.checkPerson(named.name, named.jobTitle, named.does, named.phone, named.email)
         checked.problems.firstOrNull()?.let { return null to Refused(it.code, it.detail) }
         val internal = fields.internal ?: return null to Refused(RepoCodes.PERSON_KIND_NOT_PICKED)
         return Valid(checked, internal) to null
@@ -1055,7 +1093,7 @@ class Repository(
         if (bad != null) return@write bad
         val id = newId()
         val now = clock.millis()
-        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now))
+        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now, fields.whatsapp))
         for (a in actions) linkInTransaction(a.id, id)
         Ok(id)
     }
@@ -1077,7 +1115,7 @@ class Repository(
         persons.update(
             old.copy(
                 name = c.name, nameKey = key, jobTitle = c.jobTitle, does = c.does, phone = c.phone, email = c.email,
-                internal = valid.internal, updatedAt = clock.millis(),
+                internal = valid.internal, updatedAt = clock.millis(), whatsapp = fields.whatsapp,
             ),
         )
         val linked = contractors.forPerson(personId).map { it.actionValueId }.toSet()

@@ -52,6 +52,10 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** Inspection type names by id, for the rows (inspection types, stage 5). */
+    var typeNames by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
     fun load() {
         viewModelScope.launch {
             val loaded = io {
@@ -63,11 +67,12 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
                         if (f.dotX != null && f.dotY != null && f.dotDrawing == container.drawing.id) VehicleDot(f.id, f.dotX, f.dotY, index == 0) else null
                     }
                 }
-                Triple(repository.vehicle(vehicleId), list, dots)
+                Triple(repository.vehicle(vehicleId), list, dots) to repository.inspectionTypes().associate { it.id to it.name }
             }
-            vehicle = loaded.first
-            inspections = loaded.second
-            dots = loaded.third
+            typeNames = loaded.second
+            vehicle = loaded.first.first
+            inspections = loaded.first.second
+            dots = loaded.first.third
         }
     }
 
@@ -131,6 +136,7 @@ fun VehicleScreen(
                 TapRow(onClick = { openInspection(inspection.id) }, modifier = Modifier.testTag("inspection-row:${inspection.id}")) {
                     Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
                     Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyMedium)
+                    vm.typeNames[inspection.typeId]?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("inspection-type:${inspection.id}")) }
                 }
                 HorizontalDivider()
             }

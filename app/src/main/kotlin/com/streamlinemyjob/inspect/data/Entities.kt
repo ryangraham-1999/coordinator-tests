@@ -38,7 +38,24 @@ data class Inspection(
     /** 0..999,999 (4.9). */
     val mileage: Int,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** The inspection type picked for it ([InspectionType.id]); null when none was chosen (version 8). */
+    @ColumnInfo(name = "type_id") val typeId: String? = null,
 )
+
+/** A kind of inspection the owner can pick (version 8). Types are only added and hidden, never renamed or deleted. */
+@Entity(tableName = "inspection_type", indices = [Index(value = ["name_key"], unique = true)])
+data class InspectionType(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "name_key") val nameKey: String,
+    val position: Int,
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+) {
+    companion object {
+        const val PART_EXCHANGE_ID = "type-part-exchange"
+        const val MOTABILITY_ID = "type-motability"
+    }
+}
 
 @Entity(tableName = "tag_list", indices = [Index(value = ["name_key"], unique = true)])
 data class TagList(
@@ -196,6 +213,8 @@ data class Person(
     /** Epoch ms UTC, from the Repository's clock. */
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** 1 when the Text button opens a WhatsApp chat instead of the phone's texts (version 7); 0 by default. */
+    @ColumnInfo(name = "whatsapp", defaultValue = "0") val whatsapp: Boolean = false,
 )
 
 /**

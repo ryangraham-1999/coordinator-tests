@@ -176,3 +176,11 @@ interface ContractorDao {
     @Query("SELECT action_value_id || '/' || person_id FROM action_contractor WHERE is_default NOT IN (0, 1) ORDER BY 1")
     fun badDefault(): List<String>
 }
+
+@Dao
+interface InspectionTypeDao {
+    @Insert fun insert(type: InspectionType)
+    @Query("SELECT * FROM inspection_type ORDER BY position, name_key") fun all(): List<InspectionType>
+    @Query("SELECT * FROM inspection_type WHERE id = :id") fun get(id: String): InspectionType?
+    @Query("UPDATE inspection_type SET hidden = :hidden WHERE id = :id") fun setHidden(id: String, hidden: Boolean): Int
+}

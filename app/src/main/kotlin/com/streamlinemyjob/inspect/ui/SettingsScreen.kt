@@ -122,7 +122,7 @@ private fun SectionHeading(id: String, text: String) {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}, openInspectionTypes: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
@@ -141,6 +141,13 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                 TapRow(onClick = { openList(list.id) }, modifier = Modifier.testTag("list-row:${list.id}")) {
                     Text(markedName(list.name, list.removed), style = MaterialTheme.typography.titleMedium)
                     Text("${list.activeValues} values", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "inspection-types") {
+                TapRow(onClick = openInspectionTypes, modifier = Modifier.testTag("open-inspection-types")) {
+                    Text("Inspection types", style = MaterialTheme.typography.titleMedium)
+                    Text("Part exchange, Motability and any you add", style = MaterialTheme.typography.bodyMedium)
                 }
                 HorizontalDivider()
             }
