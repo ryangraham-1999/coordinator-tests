@@ -122,14 +122,20 @@ fun PersonScreen(
             kept.forEachIndexed { i, line -> Text(line, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 2.dp).testTag("note:$i")) }
             if (person != null) {
                 Text(person.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("person-view-name"))
-                person.jobTitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("person-view-title")) }
-                person.does?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-does")) }
+                person.jobTitle?.takeIf { PeopleText.sub(it, person.name) != null }?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("person-view-title")) }
+                if (!person.internal) person.does?.let { Text("Who answers: $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-does")) }
                 Text(PeopleText.kind(person.internal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("person-view-kind"))
                 person.phone?.let { phone ->
                     Text(phone, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp).testTag("person-view-phone"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { if (!outside.dial(phone)) vm.error = Messages.NO_APP }, modifier = Modifier.testTag("person-call")) { Text("Call") }
-                        OutlinedButton(onClick = { if (!outside.text(phone)) vm.error = Messages.NO_APP }, modifier = Modifier.testTag("person-text")) { Text("Text") }
+                        OutlinedButton(
+                            onClick = {
+                                if (person.whatsapp) { if (!outside.whatsapp(phone)) vm.error = Messages.NO_WHATSAPP }
+                                else if (!outside.text(phone)) vm.error = Messages.NO_APP
+                            },
+                            modifier = Modifier.testTag("person-text"),
+                        ) { Text(if (person.whatsapp) "Text (WhatsApp)" else "Text") }
                     }
                 }
                 person.email?.let { email ->

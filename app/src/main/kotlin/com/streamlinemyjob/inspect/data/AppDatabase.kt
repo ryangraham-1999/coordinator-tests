@@ -7,13 +7,13 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * The app's database (designs/stage-1-foundation.md 4.11): file `smj.db`, version 6 (S4.8b: `finding.damage_value_id` may be NULL, `photo.stamp_damage_id`; version 5 is stage 3 design 4.4: `person` and `action_contractor`; version 4 is stage 2 design 4.4: `photo` and `app_setting`; version 3 is 4.23, version 2 is 4.29, version 1 is 4.11), schema
+ * The app's database (designs/stage-1-foundation.md 4.11): file `smj.db`, version 7 (phone book tidy: `person.does` is now "Who answers", wiped once; no schema change), version 6 (S4.8b: `finding.damage_value_id` may be NULL, `photo.stamp_damage_id`; version 5 is stage 3 design 4.4: `person` and `action_contractor`; version 4 is stage 2 design 4.4: `photo` and `app_setting`; version 3 is 4.23, version 2 is 4.29, version 1 is 4.11), schema
  * exported to `app/schemas/` and committed. Foreign keys are switched on explicitly when it opens.
  * From stage 2 on, every version change needs a migration and an upgrade test (RULES.md).
  */
 @Database(
     entities = [Vehicle::class, Inspection::class, TagList::class, TagValue::class, Finding::class, RegionLink::class, Photo::class, AppSetting::class, Person::class, ActionContractor::class],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -45,7 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(context: Context, name: String = FILE_NAME, allowMainThread: Boolean = false): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, name)
                 .addCallback(FOREIGN_KEYS_ON)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .apply { if (allowMainThread) allowMainThreadQueries() }
                 .build()
     }

@@ -32,9 +32,12 @@ object PeopleText {
 
     const val DELETE_WARNING = "This cannot be undone."
 
-    /** The line under a person's name in the list: job title and what they do, joined by " · "; null when both are empty. */
-    fun sub(jobTitle: String?, does: String?): String? =
-        listOfNotNull(jobTitle, does).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    /** The label of the box the stored job title lives in: "Job title" for an Internal person, "Company name" for an External one (or when neither is picked yet). */
+    fun titleLabel(internal: Boolean?): String = if (internal == true) "Job title" else "Company name"
+
+    /** The line under a person's name in the list: the job title or company name; null when it is empty. */
+    fun sub(jobTitle: String?, name: String? = null): String? =
+        jobTitle?.takeIf { it.isNotEmpty() && (name == null || com.streamlinemyjob.inspect.core.Text.key(it) != com.streamlinemyjob.inspect.core.Text.key(name)) }
 
     /** The jobs of a contractor in the list: "(default)" after the ones they are default for. */
     fun jobsLine(actions: List<Pair<String, Boolean>>): String? =
@@ -68,8 +71,8 @@ object ImportText {
     fun skipRow(line: Int, problem: com.streamlinemyjob.inspect.core.Problem): String = "Line $line: " + when (problem.code) {
         com.streamlinemyjob.inspect.core.Codes.PERSON_NAME_EMPTY -> "no name"
         com.streamlinemyjob.inspect.core.Codes.PERSON_NAME_TOO_LONG -> "name is too long (${problem.detail} letters, the most is 60)"
-        com.streamlinemyjob.inspect.core.Codes.PERSON_TITLE_TOO_LONG -> "job title is too long (${problem.detail} letters, the most is 60)"
-        com.streamlinemyjob.inspect.core.Codes.PERSON_DOES_TOO_LONG -> "what they do is too long (${problem.detail} letters, the most is 200)"
+        com.streamlinemyjob.inspect.core.Codes.PERSON_TITLE_TOO_LONG -> "job title or company name is too long (${problem.detail} letters, the most is 60)"
+        com.streamlinemyjob.inspect.core.Codes.PERSON_DOES_TOO_LONG -> "who answers is too long (${problem.detail} letters, the most is 200)"
         com.streamlinemyjob.inspect.core.Codes.PERSON_NAME_BAD_CHAR,
         com.streamlinemyjob.inspect.core.Codes.PERSON_TITLE_BAD_CHAR,
         com.streamlinemyjob.inspect.core.Codes.PERSON_DOES_BAD_CHAR -> "has a character that cannot be used"
