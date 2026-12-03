@@ -188,6 +188,8 @@ data class PersonFields(
     val phone: String?,
     val email: String?,
     val internal: Boolean?,
+    /** "Text via WhatsApp" for this person; off by default. */
+    val whatsapp: Boolean = false,
 )
 
 /** A default that changed hands because the old default left the action: [newDefaultPersonId] is now the default for [actionId] (choice 13). */

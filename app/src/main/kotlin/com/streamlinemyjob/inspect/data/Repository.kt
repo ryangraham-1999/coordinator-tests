@@ -1015,7 +1015,9 @@ class Repository(
 
     /** The cleaned fields of a person, or the refusal: field rules first (4.2), then Internal or External (choice 2). */
     private fun validFields(fields: PersonFields): Pair<Valid?, Refused?> {
-        val checked = People.checkPerson(fields.name, fields.jobTitle, fields.does, fields.phone, fields.email)
+        // An External entry may have no name when it has a company name (a shared company line): the company name stands in as the name.
+        val named = if (fields.internal == false && fields.name.isBlank() && !fields.jobTitle.isNullOrBlank()) fields.copy(name = fields.jobTitle) else fields
+        val checked = People.checkPerson(named.name, named.jobTitle, named.does, named.phone, named.email)
         checked.problems.firstOrNull()?.let { return null to Refused(it.code, it.detail) }
         val internal = fields.internal ?: return null to Refused(RepoCodes.PERSON_KIND_NOT_PICKED)
         return Valid(checked, internal) to null
@@ -1055,7 +1057,7 @@ class Repository(
         if (bad != null) return@write bad
         val id = newId()
         val now = clock.millis()
-        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now))
+        persons.insert(Person(id, c.name, key, c.jobTitle, c.does, c.phone, c.email, valid.internal, now, now, fields.whatsapp))
         for (a in actions) linkInTransaction(a.id, id)
         Ok(id)
     }
@@ -1077,7 +1079,7 @@ class Repository(
         persons.update(
             old.copy(
                 name = c.name, nameKey = key, jobTitle = c.jobTitle, does = c.does, phone = c.phone, email = c.email,
-                internal = valid.internal, updatedAt = clock.millis(),
+                internal = valid.internal, updatedAt = clock.millis(), whatsapp = fields.whatsapp,
             ),
         )
         val linked = contractors.forPerson(personId).map { it.actionValueId }.toSet()

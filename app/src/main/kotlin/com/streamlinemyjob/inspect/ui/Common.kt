@@ -127,7 +127,8 @@ fun ScreenFrame(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), content = content)
+            // A little room under the top bar, so the first line never sits against it.
+            Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp), content = content)
             if (scroll != null) ScrollCue(scroll, Modifier.align(Alignment.BottomEnd))
         }
     }

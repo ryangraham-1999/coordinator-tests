@@ -118,7 +118,7 @@ class PeopleViewModel(private val container: AppContainer) : ViewModel() {
             PersonRowItem(
                 p.person.id,
                 p.person.name,
-                PeopleText.sub(p.person.jobTitle, p.person.does),
+                PeopleText.sub(p.person.jobTitle, p.person.name),
                 PeopleText.kind(p.person.internal),
                 PeopleText.jobsLine(p.actions.map { it.name to it.isDefault }),
             )

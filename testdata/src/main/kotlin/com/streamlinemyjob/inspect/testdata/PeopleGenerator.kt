@@ -63,7 +63,7 @@ class PeopleGenerator(private val random: Random, private val allowNotGiven: Boo
     private fun build(name: String, phone: String?): Generated = Generated(
         name = name,
         jobTitle = if (maybe(0.6)) pick(titles) else null,
-        does = if (maybe(0.6)) pick(does) else null,
+        does = null, // the "What they do" box is gone (S4 phone book tidy): new people have none
         phone = phone,
         email = if (maybe(0.6)) email() else null,
         internal = if (allowNotGiven && maybe(0.3)) null else random.nextBoolean(),

@@ -54,6 +54,35 @@ class PersonDataTest {
 
     private fun TestDb.assertClean(what: String) = assertEquals("$what: DataCheck", emptyList<Violation>(), check())
 
+    @Test
+    fun anExternalEntryWithNoNameTakesItsCompanyNameAndAnInternalOneIsRefused() {
+        db(Seed.CONFIRMED).use { t ->
+            val id = t.repo.addPerson(PersonFields("  ", "Bodywork (Newry)", "Debbie, Sam", "02838324013", null, false), emptySet(), false).ok()
+            val saved = t.repo.person(id)!!
+            assertEquals(listOf("Bodywork (Newry)", "Bodywork (Newry)", "Debbie, Sam"), listOf(saved.name, saved.jobTitle, saved.does))
+            val refused = t.repo.addPerson(PersonFields("", "Kerr Dents", null, null, null, true), emptySet(), false)
+            assertEquals(Codes.PERSON_NAME_EMPTY, (refused as Refused).code)
+            val noCompany = t.repo.addPerson(PersonFields("", null, null, null, null, false), emptySet(), false)
+            assertEquals(Codes.PERSON_NAME_EMPTY, (noCompany as Refused).code)
+            t.assertClean("company-only entry")
+        }
+    }
+
+    @Test
+    fun theWhatsappSwitchIsOffByDefaultAndIsKeptThroughAddAndEdit() {
+        db(Seed.CONFIRMED).use { t ->
+            val plain = t.person("Plain Pat")
+            assertEquals(false, t.repo.person(plain)!!.whatsapp)
+            val id = t.repo.addPerson(PersonFields("Wa Wendy", null, null, "07700 900123", null, true, whatsapp = true), emptySet(), false).ok()
+            assertEquals(true, t.repo.person(id)!!.whatsapp)
+            t.repo.editPerson(id, PersonFields("Wa Wendy", null, null, "07700 900123", null, true, whatsapp = false), emptySet(), false).ok()
+            assertEquals(false, t.repo.person(id)!!.whatsapp)
+            t.repo.editPerson(id, PersonFields("Wa Wendy", "Ltd", null, "07700 900123", null, true, whatsapp = true), emptySet(), false).ok()
+            assertEquals(listOf("Ltd", true), t.repo.person(id)!!.let { listOf(it.jobTitle, it.whatsapp) })
+            t.assertClean("whatsapp switch")
+        }
+    }
+
     // ---- 4.5's worked example, call by call ----
 
     /** (position, default) of every contractor of [action], in the order `contractorsFor` gives them, by person name. */
