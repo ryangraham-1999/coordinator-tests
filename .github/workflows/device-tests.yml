@@ -50,7 +50,7 @@ jobs:
       - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ${{ env.ANDROID_HOME }}/cmdline-tools
-          key: android-cmdline-tools-v1
+          key: android-cmdline-tools-v2
       - name: Install Android SDK
         run: bash ci/install-android-sdk.sh
       - name: Instrumented tests on api34 (shard ${{ matrix.shard }} of 4)
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ${{ env.ANDROID_HOME }}/cmdline-tools
-          key: android-cmdline-tools-v1
+          key: android-cmdline-tools-v2
       - name: Install Android SDK
         run: bash ci/install-android-sdk.sh
       # actions/download-artifact v8.0.2
