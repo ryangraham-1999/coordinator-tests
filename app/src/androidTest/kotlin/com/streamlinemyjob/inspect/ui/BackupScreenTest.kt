@@ -126,6 +126,8 @@ class BackupScreenTest {
             compose.waitForTag("backup-state").assertTextContains("Backup is on", substring = true)
             val kept = backupFolder().open(DbBackup.FILE).use { it.readBytes() }
             assertEquals("the old backup is untouched", old.toList(), kept.toList())
+            // Leave nothing running that could write into the shared test folder during the next test.
+            assertTrue(container.turnBackupOff() is Ok)
         }
     }
 }
