@@ -5,7 +5,7 @@ set -euo pipefail
 SDK="${ANDROID_HOME:?ANDROID_HOME must be set}"
 command -v unzip >/dev/null || { apt-get update -qq && apt-get install -y -qq unzip; }
 if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
-  CLT_ZIP=$(curl -fsSL https://developer.android.com/studio | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | head -1)
+  CLT_ZIP=$(curl -fsSL https://developer.android.com/studio | grep -oE 'commandlinetools-linux(-[0-9]+)?_latest\.zip' | head -1)
   test -n "$CLT_ZIP"
   rm -rf /tmp/clt && mkdir -p /tmp/clt "$SDK/cmdline-tools"
   curl -fsSL -o /tmp/clt/clt.zip "https://dl.google.com/android/repository/$CLT_ZIP"
