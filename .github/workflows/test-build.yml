@@ -34,6 +34,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # actions/cache v5.0.5: keeps Google's command-line tools between runs so they are not downloaded every time
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: ${{ env.ANDROID_HOME }}/cmdline-tools
+          key: android-cmdline-tools-v1
       - name: Install Android SDK
         run: bash ci/install-android-sdk.sh
       - name: Build debug APK
