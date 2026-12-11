@@ -25,6 +25,8 @@ class CoordinatorApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         current = this
+        // 4.5: a finding left half made (the app was killed) leaves pending photos behind; those older than 24 hours go.
+        Thread { runCatching { container.pending.cleanOld(System.currentTimeMillis()) } }.start()
     }
 
     companion object {
@@ -108,6 +110,9 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     val photoFolder: PhotoFolder by lazy { AppPhotoFolder(appContext) { database().appSettingDao().get(AppSetting.PHOTO_FOLDER) } }
 
     /** What the camera screen takes shots from (4.9): CameraX; the debug build's test hooks swap in a fake. */
+    /** Photos taken for a finding that is not saved yet (stage 6 4.5), kept in the app's cache until Save. */
+    val pending = com.streamlinemyjob.inspect.photo.PendingPhotos(java.io.File(appContext.cacheDir, "pending"))
+
     @Volatile var cameraSource: () -> CameraSource = { CameraXSource(appContext) }
 
     /** Debug hooks (4.9): free space as the camera screen sees it (null = the folder's real figure), and whether the camera permission is granted (null = ask the system). */

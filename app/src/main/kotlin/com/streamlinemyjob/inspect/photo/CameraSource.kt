@@ -4,8 +4,8 @@ import android.graphics.Bitmap
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 
-/** What the camera hands back when the shutter is pressed (designs/stage-2-camera.md 2): [rotationDegrees] is how far it must be turned clockwise to be upright. */
-class Shot(val bitmap: Bitmap, val rotationDegrees: Int)
+/** What the camera hands back when the shutter is pressed (designs/stage-2-camera.md 2): [rotationDegrees] is how far it must be turned clockwise to be upright. [jpeg] is the shot's own JPEG bytes when the camera has them (stage 6 4.5: a pending photo keeps them as they are). */
+class Shot(val bitmap: Bitmap, val rotationDegrees: Int, val jpeg: ByteArray? = null)
 
 /** The camera did not hand back a shot (`CAMERA_CAPTURE`); the message says why. */
 class CaptureFailed(message: String, cause: Throwable? = null) : Exception(message, cause)
