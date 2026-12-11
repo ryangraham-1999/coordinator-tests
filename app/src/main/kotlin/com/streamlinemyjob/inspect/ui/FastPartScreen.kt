@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -158,13 +159,15 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
         }
     }
 
+    val scrollState = rememberScrollState()
     ScreenFrame(
         title = step.label,
         modifier = Modifier.testTag("fast-part"),
         onBack = back,
         onHome = { asking = true },
-        scroll = rememberScrollState(),
+        scroll = scrollState,
     ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scrollState)) {
         vm.photo?.let { bmp ->
             Image(
                 bmp.asImageBitmap(), contentDescription = "First photo of this finding",
@@ -201,6 +204,7 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
     }
 
     if (showBig) {

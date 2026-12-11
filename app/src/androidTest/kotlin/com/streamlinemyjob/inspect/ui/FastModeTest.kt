@@ -237,7 +237,9 @@ class FastModeTest {
             compose.click("fast-tab:MILEAGE")
             waitRoute(Routes.INSPECTION_FORM)
             compose.click("save")
-            // An unchanged mileage may ask about a lower reading; there is none here, so Save goes straight back.
+            // A generated seed may make the saved mileage lower than an earlier reading, which asks first: confirm it.
+            compose.waitLabelled("fast mode or the lower-reading question (now ${route()})") { route() == Routes.FAST || count("warning-dialog") > 0 }
+            if (count("warning-dialog") > 0) compose.click("confirm")
             waitRoute(Routes.FAST)
             showing(FastStep.WHEELS)
         }
