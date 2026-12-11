@@ -1,12 +1,10 @@
 package com.streamlinemyjob.inspect.ui
 
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.streamlinemyjob.inspect.TestHooks
@@ -88,7 +86,12 @@ class FastPartTest {
             val offer = FastMode.areaOffer(step, config)
             assertTrue("a step with buttons", offer.buttons.isNotEmpty())
             compose.onNodeWithTag("fast-step-text").assertTextEquals(FastMode.findingStepText(2))
-            for (b in offer.buttons) compose.waitForTag("part:${b.value.id}").assertHeightIsAtLeast(if (step == FastStep.WHEELS) 76.dp else 56.dp)
+            // The laid-out size (not the part on screen: a button below the fold is clipped in the bounds the matchers use).
+            val minPx = (if (step == FastStep.WHEELS) 76 else 56) * context.resources.displayMetrics.density
+            for (b in offer.buttons) {
+                val h = compose.waitForTag("part:${b.value.id}").fetchSemanticsNode().size.height
+                assertTrue("button ${b.value.id} is $h px tall, wanted at least $minPx", h >= minPx - 1)
+            }
             for (v in config.values.filter { v -> offer.buttons.none { it.value.id == v.id } }) assertEquals(0, count("part:${v.id}"))
             // A tap picks at once and goes on; Back from there comes back to this step.
             val first = offer.buttons.first().value.id
