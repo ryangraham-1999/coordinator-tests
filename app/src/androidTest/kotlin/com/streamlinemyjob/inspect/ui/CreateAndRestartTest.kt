@@ -90,6 +90,8 @@ class CreateAndRestartTest {
             compose.typeInto("date-input", if (random.nextBoolean()) Dates.format(inspectionDate) else "${inspectionDate.dayOfMonth}/${inspectionDate.monthValue}/${inspectionDate.year}")
             compose.typeInto("mileage-input", if (random.nextBoolean()) miles.toString() else Mileage.grouped(miles))
             compose.click("save")
+            compose.waitForTag("fast-mode")
+            compose.click("nav-back")
             compose.waitForTag("finding-add")
             compose.waitForData { s -> s.inspections.size == 1 }
 

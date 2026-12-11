@@ -28,8 +28,10 @@ object Routes {
     const val THEME = "theme"
     const val BACKUP = "backup"
     const val INSPECTION_TYPES = "inspection-types"
+    const val FAST_MODE_SETTINGS = "settings/fast-mode"
     const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}&gallery={gallery}"
     const val CAMERA = "camera/{findingId}"
+    const val FAST = "fast/{inspectionId}?tab={tab}"
     const val FAST_FINDING = "fast-finding/{inspectionId}/{step}"
     const val PHOTO = "photo/{photoId}"
     const val PEOPLE = "people"
@@ -53,11 +55,15 @@ object Routes {
     }
 
     fun camera(findingId: String) = "camera/$findingId"
+    /** Fast mode on [tab] (a [com.streamlinemyjob.inspect.core.FastTab] name); with none it opens on Interior. */
+    fun fast(inspectionId: String, tab: com.streamlinemyjob.inspect.core.FastTab? = null) =
+        if (tab == null) "fast/$inspectionId" else "fast/$inspectionId?tab=${tab.name}"
     fun fastFinding(inspectionId: String, step: String) = "fast-finding/$inspectionId/$step"
     fun photo(photoId: String) = "photo/$photoId"
 
     /** [thenCamera] is the finding whose camera opens once a folder is picked (4.12); [changing] is the Settings case. */
-    fun photoFolder(changing: Boolean = false, thenCamera: String? = null, thenGallery: Boolean = false): String = when {
+    fun photoFolder(changing: Boolean = false, thenCamera: String? = null, thenGallery: Boolean = false, thenFast: String? = null): String = when {
+        thenFast != null -> "photo-folder?then=fast:$thenFast"
         thenCamera != null -> "photo-folder?then=$thenCamera"
         thenGallery -> "photo-folder?gallery=true"
         changing -> "photo-folder?changing=true"
@@ -172,11 +178,13 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 openTheme = { nav.navigate(Routes.THEME) },
                 openBackup = { nav.navigate(Routes.BACKUP) },
                 openInspectionTypes = { nav.navigate(Routes.INSPECTION_TYPES) },
+                openFastMode = { nav.navigate(Routes.FAST_MODE_SETTINGS) },
             )
         }
         composable(Routes.THEME) { ThemeScreen(container) }
         composable(Routes.BACKUP) { BackupScreen(container) }
         composable(Routes.INSPECTION_TYPES) { InspectionTypesScreen(container) }
+        composable(Routes.FAST_MODE_SETTINGS) { FastModeSettingsScreen(container) }
         composable(Routes.WHO_DOES_WHAT) { WhoDoesWhatScreen(container) }
         composable(Routes.PHOTO_FOLDER, arguments = listOf(optional("changing"), optional("then"), optional("gallery"))) { entry ->
             val then = entry.arguments?.getString("then")
@@ -186,7 +194,11 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 changing = entry.arguments?.getString("changing") == "true",
                 // After a pick the owner carries on to the camera they were going to (4.12); from Settings it goes back.
                 done = {
-                    if (then != null) {
+                    if (then != null && then.startsWith("fast:")) {
+                        // Fast mode's Add finding (4.5): the folder is picked first, then the Photo step opens.
+                        val (inspectionId, step) = then.removePrefix("fast:").split(":")
+                        nav.navigate(Routes.fastFinding(inspectionId, step)) { popUpTo(Routes.PHOTO_FOLDER) { inclusive = true } }
+                    } else if (then != null) {
                         nav.navigate(Routes.camera(then)) { popUpTo(Routes.PHOTO_FOLDER) { inclusive = true } }
                     } else {
                         // "Add from gallery" sent the owner here: back on the finding, its picker opens by itself, as the camera does.
@@ -203,6 +215,20 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
         composable(Routes.FAST_FINDING, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, navArgument("step") { type = NavType.StringType })) { entry ->
             val step = com.streamlinemyjob.inspect.core.FastStep.fromCode(entry.arguments?.getString("step"))
             if (step != null) FastPhotoScreen(container, step, next = {}, leave = { nav.popBackStack() })
+        }
+        composable(Routes.FAST, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, optional("tab"))) { entry ->
+            val inspectionId = entry.arguments!!.getString("inspectionId")!!
+            val tab = com.streamlinemyjob.inspect.core.FastTab.entries.firstOrNull { it.name == entry.arguments?.getString("tab") }
+                ?: com.streamlinemyjob.inspect.core.FastTab.INTERIOR
+            FastModeScreen(
+                container, inspectionId, tab,
+                editMileage = { vehicleId -> nav.navigate(Routes.inspectionForm(vehicleId, inspectionId)) },
+                addFinding = { step, folderReady ->
+                    nav.navigate(if (folderReady) Routes.fastFinding(inspectionId, step.code) else Routes.photoFolder(thenFast = "$inspectionId:${step.code}"))
+                },
+                openFinding = { nav.navigate(Routes.finding(inspectionId, it)) },
+                leave = { nav.popBackStack() },
+            )
         }
         composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.StringType })) { entry ->
             PhotoViewerScreen(container, entry.arguments!!.getString("photoId")!!, done = { nav.popBackStack() })
@@ -253,7 +279,9 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 inspectionId = editing,
                 saved = { id ->
                     if (editing == null) {
+                        // 4.8: a new inspection goes on into fast mode, Interior tab; Back from there lands on the inspection screen.
                         nav.navigate(Routes.inspection(id)) { popUpTo(Routes.INSPECTION_FORM) { inclusive = true } }
+                        nav.navigate(Routes.fast(id, com.streamlinemyjob.inspect.core.FastTab.INTERIOR))
                     } else {
                         nav.popBackStack()
                     }

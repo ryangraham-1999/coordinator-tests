@@ -331,6 +331,18 @@ class Repository(
         Ok(valueId)
     }
 
+    /**
+     * The step each finding of an inspection belongs to (stage 6 design 4.4): the step its area's list is on, or null when that list is on no
+     * step. Keyed by finding id.
+     */
+    fun fastStepsOfFindings(inspectionId: String): Map<String, FastStep?> {
+        val config = fastConfig()
+        val listOfValue = config.values.associate { it.id to it.listId }
+        return findingsForInspection(inspectionId).associate { f ->
+            f.id to listOfValue[f.areaValueId]?.let { FastMode.stepOfList(it, config) }
+        }
+    }
+
     /** The steps of an inspection recorded as checked with nothing found. */
     fun checkedSteps(inspectionId: String): Set<FastStep> =
         fast.checks(inspectionId).mapNotNull { FastStep.fromCode(it.step) }.toSet()

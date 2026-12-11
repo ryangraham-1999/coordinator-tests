@@ -161,6 +161,8 @@ class VehicleScreensTest {
             compose.typeInto("date-input", typedDate(today, random))
             compose.typeInto("mileage-input", typedMileage(miles[0], random))
             compose.click("save")
+            compose.waitForTag("fast-mode")
+            compose.click("nav-back")
             compose.waitForTag("inspection-edit")
             back(scenario)
 
@@ -169,6 +171,8 @@ class VehicleScreensTest {
             compose.typeInto("date-input", typedDate(leapDay, random))
             compose.typeInto("mileage-input", typedMileage(miles[1], random))
             compose.click("save")
+            compose.waitForTag("fast-mode")
+            compose.click("nav-back")
             compose.waitForTag("inspection-edit")
             back(scenario)
 
@@ -183,6 +187,8 @@ class VehicleScreensTest {
             compose.waitForNoTag("confirm")
             compose.typeInto("mileage-input", typedMileage(miles[2], random))
             compose.click("save")
+            compose.waitForTag("fast-mode")
+            compose.click("nav-back")
             compose.waitForTag("inspection-edit")
             back(scenario)
 
@@ -226,6 +232,8 @@ class VehicleScreensTest {
             compose.click("save")
             compose.waitForTag("warning-dialog")
             compose.click("confirm")
+            compose.waitForTag("fast-mode")
+            compose.click("nav-back")
             compose.waitForTag("inspection-edit")
             compose.waitForData { s -> s.inspections.size == 2 }
             val added = snapshot().inspections.single { it.mileage == lower && it.date == Dates.toStored(LocalDate.now()) }
