@@ -47,6 +47,9 @@ import kotlinx.coroutines.launch
 class InspectionViewModel(private val container: AppContainer, private val inspectionId: String) : ViewModel() {
     var inspection by mutableStateOf<Inspection?>(null)
         private set
+    /** The name of the inspection's type, or null when none was chosen (stage 5). */
+    var typeName by mutableStateOf<String?>(null)
+        private set
     var reg by mutableStateOf("")
         private set
     var findings by mutableStateOf<List<ResolvedFinding>>(emptyList())
@@ -103,6 +106,7 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
                 Triple(i, i?.let { repository.vehicle(it.vehicleId)?.regDisplay } ?: "", repository.resolvedFindingsForInspection(inspectionId)) to
                     repository.photoCountsForInspection(inspectionId)
             }
+            typeName = io { container.repository().inspectionTypeName(loaded.first.first?.typeId) }
             inspection = loaded.first.first
             reg = loaded.first.second
             findings = loaded.first.third
@@ -157,6 +161,7 @@ fun InspectionScreen(
         if (inspection != null) {
             Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
             Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyLarge)
+            vm.typeName?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("inspection-type")) }
             if (vm.findings.isEmpty()) Text("No findings yet. Tap the car or Add finding.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp).testTag("findings-empty"))
             LazyColumn(Modifier.fillMaxWidth()) {
                 item(key = "overview") {

@@ -233,6 +233,8 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
      * saves the setting and writes the first copy at once. A folder that cannot be used leaves the setting as it was.
      */
     fun turnBackupOn(treeUri: android.net.Uri, keepAccess: (android.net.Uri) -> Unit): com.streamlinemyjob.inspect.data.Result<String> {
+        // A backup already in the picked folder is never overwritten by picking the folder: the first copy is skipped then.
+        var hasBackup = false
         try {
             keepAccess(treeUri)
             val folder = com.streamlinemyjob.inspect.photo.SafPhotoFolder(appContext, treeUri)
@@ -240,6 +242,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
             folder.delete(PhotoFolder.WRITE_TEST)
             folder.write(PhotoFolder.WRITE_TEST, ByteArray(0))
             folder.delete(PhotoFolder.WRITE_TEST)
+            hasBackup = folder.exists(DbBackup.FILE) || folder.exists(DbBackup.NEW_FILE)
         } catch (e: Exception) {
             return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.PHOTO_FOLDER_UNUSABLE, e.javaClass.simpleName)
         }
@@ -247,7 +250,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
         if (saved !is com.streamlinemyjob.inspect.data.Ok) return saved
         backupUri = treeUri.toString()
         cancelPendingBackup()
-        if (!backupNow()) return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.BACKUP_WRITE, "first copy")
+        if (!hasBackup && !backupNow()) return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.BACKUP_WRITE, "first copy")
         return saved
     }
 

@@ -10,6 +10,7 @@ import com.streamlinemyjob.inspect.testdata.RegGenerator
 import com.streamlinemyjob.inspect.testdata.SeedGenerator
 import com.streamlinemyjob.inspect.testdata.Snapshot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,6 +71,16 @@ class RepositoryTest {
             assertEquals(first, same.detail)
             val second = (t.repo.addFinding(inspection, area.id, damage.id, actionOf(null), "  ", true) as Ok).value
             assertNull(t.repo.finding(second)!!.note)
+
+            // The Settings switch: on by default; off, an unconfirmed save just adds the finding; back on, it asks again.
+            assertTrue(t.repo.warnSameArea())
+            t.repo.setWarnSameArea(false)
+            assertFalse(t.repo.warnSameArea())
+            val extra = t.repo.addFinding(inspection, area.id, damage.id, actionOf(null), null, false)
+            assertTrue(extra is Ok)
+            t.repo.deleteFinding((extra as Ok).value)
+            t.repo.setWarnSameArea(true)
+            t.refusedUnchanged(RepoCodes.SAME_AREA_UNCONFIRMED) { t.repo.addFinding(inspection, area.id, damage.id, actionOf(null), null, false) }
 
             // VALUE_REMOVED via a raw-SQL-removed value, for each place; and via a raw-SQL-removed area list.
             val removed = listOfNotNull(area, damage, action)

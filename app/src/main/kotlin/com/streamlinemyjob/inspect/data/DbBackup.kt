@@ -27,7 +27,7 @@ object DbBackup {
 
     /** Every table of the database: a change to any of them asks for a fresh copy. */
     val TABLES = arrayOf(
-        "vehicle", "inspection", "tag_list", "tag_value", "finding", "region_link", "photo", "app_setting", "person", "action_contractor",
+        "vehicle", "inspection", "tag_list", "tag_value", "finding", "region_link", "photo", "app_setting", "person", "action_contractor", "inspection_type", "vehicle_note", "vehicle_note_edit",
     )
 
     /** True for the backup's own files, which the photo folder's list leaves out (the owner may pick the photo folder for the backup). */

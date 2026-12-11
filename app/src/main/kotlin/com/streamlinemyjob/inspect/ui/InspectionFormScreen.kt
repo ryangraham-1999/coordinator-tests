@@ -52,6 +52,11 @@ class InspectionFormViewModel(
 ) : ViewModel() {
     var date by mutableStateOf(Dates.format(LocalDate.now()))
     var mileage by mutableStateOf("")
+
+    /** The picked inspection type's id, or null for none; [types] are the ones offered (visible, plus the inspection's own even if hidden). */
+    var typeId by mutableStateOf<String?>(null)
+    var types by mutableStateOf<List<com.streamlinemyjob.inspect.data.InspectionType>>(emptyList())
+        private set
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -62,7 +67,7 @@ class InspectionFormViewModel(
     private var loaded = false
 
     /** What the form opened with (4.8): today's date and no mileage for a new inspection, the inspection's own for an edit. */
-    private val tracker = ChangeTracker { listOf(date, mileage) }
+    private val tracker = ChangeTracker { listOf(date, mileage, typeId) }
     val guard = DiscardGuard { tracker.changed }
 
     // A new inspection opens with today's date at once (see the vehicle form).
@@ -73,12 +78,18 @@ class InspectionFormViewModel(
     fun load() {
         if (loaded) return
         loaded = true
-        if (inspectionId == null) return
         viewModelScope.launch {
+            val all = io { container.repository().inspectionTypes() }
+            if (inspectionId == null) {
+                types = all.filter { !it.hidden }
+                return@launch
+            }
             io { container.repository().inspection(inspectionId) }?.let {
                 date = Dates.format(Dates.fromStored(it.date))
                 mileage = it.mileage.toString()
+                typeId = it.typeId
             }
+            types = all.filter { !it.hidden || it.id == typeId }
             tracker.markOpened()
         }
     }
@@ -86,13 +97,14 @@ class InspectionFormViewModel(
     fun save(confirmedLower: Boolean, saved: (String) -> Unit) {
         val typedDate = date
         val typedMileage = mileage
+        val typedType = typeId
         viewModelScope.launch {
             val result = io {
                 val repository = container.repository()
                 if (inspectionId == null) {
-                    repository.addInspection(vehicleId, typedDate, typedMileage, confirmedLower)
+                    repository.addInspection(vehicleId, typedDate, typedMileage, confirmedLower, typedType)
                 } else {
-                    repository.editInspection(inspectionId, typedDate, typedMileage, confirmedLower)
+                    repository.editInspection(inspectionId, typedDate, typedMileage, confirmedLower, typedType)
                 }
             }
             when (result) {
@@ -149,6 +161,20 @@ fun InspectionFormScreen(container: AppContainer, vehicleId: String, inspectionI
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("mileage-input"),
         )
+        if (vm.types.isNotEmpty()) {
+            Text("Inspection type (optional)", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp))
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                vm.types.forEach { type ->
+                    androidx.compose.material3.FilterChip(
+                        selected = vm.typeId == type.id,
+                        onClick = { vm.typeId = if (vm.typeId == type.id) null else type.id },
+                        label = { Text(type.name) },
+                        modifier = Modifier.testTag("type-chip:${type.id}"),
+                    )
+                }
+            }
+        }
         ErrorText(vm.error)
     }
     if (picking) {
