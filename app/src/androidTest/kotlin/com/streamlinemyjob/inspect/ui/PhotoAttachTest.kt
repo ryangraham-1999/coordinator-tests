@@ -361,7 +361,6 @@ class PhotoAttachTest {
             println("SMJINV width=${img.width} band=$band pad=$pad end=$end room=${img.width - pad - end} area='${area.name}' damage='${damage.name}' old=$oldWhiteRight new=$newWhiteRight")
             assertEquals("no text right of the old end before", 0, oldWhiteRight)
             assertTrue("the damage is written right of the old end ($newWhiteRight white pixels) INV width=${img.width} pad=$pad end=$end room=${img.width - pad - end} area='${area.name}' damage='${damage.name}'", newWhiteRight > 0)
-            org.junit.Assert.fail("INV PASSED width=${img.width} pad=$pad end=$end room=${img.width - pad - end} new=$newWhiteRight area='${area.name}' damage='${damage.name}'")
             val mad = diffLeft.toDouble() / nLeft
             assertTrue("the old part of the label is unchanged (differs by $mad)", mad < 6)
             // S4.8c: the damage type changed later: only the damage section is drawn again, with the new one.
