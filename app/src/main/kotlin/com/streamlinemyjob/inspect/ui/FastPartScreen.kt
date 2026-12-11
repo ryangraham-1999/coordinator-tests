@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -147,9 +148,11 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
             for (row in buttons.chunked(2)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (b in row) {
-                        val mod = Modifier.weight(1f).heightIn(min = rowHeight).testTag("$tagPrefix${b.value.id}")
-                        if (enabled) Button(onClick = { vm.pick(b.value.id, picked) }, modifier = mod) { Text(b.value.name) }
-                        else OutlinedButton(onClick = {}, enabled = false, modifier = mod) { Text(b.value.name) }
+                        // The box holds the height (56 dp, Wheels 76 dp) and the button fills it, so the whole box is the tap target.
+                        Box(Modifier.weight(1f).heightIn(min = rowHeight).testTag("$tagPrefix${b.value.id}"), propagateMinConstraints = true) {
+                            if (enabled) Button(onClick = { vm.pick(b.value.id, picked) }, modifier = Modifier) { Text(b.value.name) }
+                            else OutlinedButton(onClick = {}, enabled = false, modifier = Modifier) { Text(b.value.name) }
+                        }
                     }
                     // A lone last button takes the whole row (the Spare under the four wheels).
                     if (row.size == 1) Spacer(Modifier.weight(1f))
