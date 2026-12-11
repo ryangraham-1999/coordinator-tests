@@ -116,3 +116,54 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE `photo` ADD COLUMN `stamp_font_px` INTEGER")
     }
 }
+
+/**
+
+ * Version 6 to 7 (phone book tidy): `person` gets `whatsapp` (0 for everyone: the Text button opens the phone's texts until the switch is
+ * turned on for a person). Otherwise no schema change. The `person.does` column, once the "What they do" text, is now "Who answers"
+ * (the names behind a shared company line, External people only); the old text is wiped once so the new box starts empty (the owner's
+ * choice). Everything else is untouched.
+ */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE `person` SET `does` = NULL")
+        db.execSQL("ALTER TABLE `person` ADD COLUMN `whatsapp` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** The two starting inspection types, as SQL (used by a new database and by [MIGRATION_7_8]). */
+val INSPECTION_TYPE_SEED: List<String> = listOf(
+    "INSERT OR IGNORE INTO `inspection_type` (`id`, `name`, `name_key`, `position`, `hidden`) VALUES ('type-part-exchange', 'Part exchange', 'part exchange', 0, 0)",
+    "INSERT OR IGNORE INTO `inspection_type` (`id`, `name`, `name_key`, `position`, `hidden`) VALUES ('type-motability', 'Motability', 'motability', 1, 0)",
+)
+
+/** Version 7 to 8 (inspection types): the `inspection_type` table with Part exchange and Motability, and `inspection.type_id` (empty for every old inspection). */
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `inspection_type` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `name_key` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL, `hidden` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inspection_type_name_key` ON `inspection_type` (`name_key`)")
+        INSPECTION_TYPE_SEED.forEach { db.execSQL(it) }
+        db.execSQL("ALTER TABLE `inspection` ADD COLUMN `type_id` TEXT")
+    }
+}
+
+/** Version 8 to 9 (vehicle notes): the new tables `vehicle_note` (a note on a whole vehicle, with the time it was added or last changed) and `vehicle_note_edit` (the earlier versions of an edited note). Nothing else changes. */
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `vehicle_note` (`id` TEXT NOT NULL, `vehicle_id` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                "`created_at` INTEGER NOT NULL, `updated_at` INTEGER, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`vehicle_id`) REFERENCES `vehicle`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_note_vehicle_id` ON `vehicle_note` (`vehicle_id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `vehicle_note_edit` (`id` TEXT NOT NULL, `note_id` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                "`written_at` INTEGER NOT NULL, `replaced_at` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`note_id`) REFERENCES `vehicle_note`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_note_edit_note_id` ON `vehicle_note_edit` (`note_id`)")
+    }
+}

@@ -109,4 +109,25 @@ class BackupScreenTest {
             compose.waitLabelled("no offer") { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("restore-offer")).fetchSemanticsNodes().isEmpty() }
         }
     }
+
+    @Test
+    fun pickingAFolderThatAlreadyHasABackupDoesNotOverwriteIt() {
+        TestDocumentsProvider.reset(context)
+        reset()
+        val old = ByteArray(64) { (it + 1).toByte() }
+        backupFolder().write(DbBackup.FILE, old)
+        TestHooks.useFolderPick(TestDocumentsProvider.treeUri(context, sub = "Backup"))
+        launchHome().use {
+            compose.openFromHome("settings")
+            compose.scrollListTo("settings-scroll", "open-backup")
+            compose.click("open-backup")
+            compose.waitForTag("backup-pick")
+            compose.click("backup-pick")
+            compose.waitForTag("backup-state").assertTextContains("Backup is on", substring = true)
+            val kept = backupFolder().open(DbBackup.FILE).use { it.readBytes() }
+            assertEquals("the old backup is untouched", old.toList(), kept.toList())
+            // Leave nothing running that could write into the shared test folder during the next test.
+            assertTrue(container.turnBackupOff() is Ok)
+        }
+    }
 }

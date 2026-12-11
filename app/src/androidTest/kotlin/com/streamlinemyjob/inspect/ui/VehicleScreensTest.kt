@@ -4,6 +4,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelectable
@@ -289,6 +292,56 @@ class VehicleScreensTest {
             assertEquals(listOf(keptInspection), after.inspections.map { it.id })
             assertTrue(after.findings.isEmpty())
             }
+        }
+    }
+
+    private fun vmCleared(): Boolean =
+        compose.onAllNodes(hasTestTag("vehicle-note-add") and isEnabled()).fetchSemanticsNodes().isEmpty()
+
+    /** The notes sit below the inspections, so scroll the vehicle's list to [tag] first. */
+    private fun scrollToTag(tag: String) {
+        compose.waitUntil(10_000) { compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+    }
+
+    @Test
+    fun aVehicleNoteIsAddedWithItsTimeNewestFirstAndCanBeDeleted() {
+        reset()
+        val vehicleId = addVehicle(RegGenerator(rnd("notes")).next().typed)
+        launch().use {
+            compose.click("vehicle-row:$vehicleId")
+            scrollToTag("vehicle-note-input")
+            compose.onNodeWithTag("vehicle-note-add").assert(isEnabled().not())
+            scrollToTag("vehicle-note-input"); compose.typeInto("vehicle-note-input", "First note")
+            scrollToTag("vehicle-note-add"); compose.click("vehicle-note-add")
+            compose.waitUntil(5_000) { container.repository().notesForVehicle(vehicleId).size == 1 }
+            compose.waitUntil(5_000) { vmCleared() }
+            scrollToTag("vehicle-note-input"); compose.typeInto("vehicle-note-input", "Second note")
+            scrollToTag("vehicle-note-add"); compose.click("vehicle-note-add")
+            compose.waitUntil(5_000) { container.repository().notesForVehicle(vehicleId).size == 2 }
+            val notes = container.repository().notesForVehicle(vehicleId)
+            assertEquals(listOf("Second note", "First note"), notes.map { it.text })
+            scrollToTag("vehicle-note-time:${notes[0].id}")
+            compose.onNodeWithTag("vehicle-note-time:${notes[0].id}").assert(hasText(noteStamp(notes[0].createdAt)))
+            scrollToTag("vehicle-note-edit:${notes[1].id}"); compose.click("vehicle-note-edit:${notes[1].id}")
+            compose.waitForTag("note-edit-input")
+            compose.typeInto("note-edit-input", "First note edited")
+            compose.click("note-edit-save")
+            compose.waitUntil(5_000) { container.repository().notesForVehicle(vehicleId).first().text == "First note edited" }
+            val edited = container.repository().notesForVehicle(vehicleId).first()
+            assertEquals(notes[1].id, edited.id)
+            assertEquals(listOf("First note"), container.repository().editsOfVehicleNote(edited.id).map { it.text })
+            scrollToTag("vehicle-note-time:${edited.id}")
+            compose.onNodeWithTag("vehicle-note-time:${edited.id}").assert(hasText("Updated ", substring = true))
+            scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
+            compose.waitForTag("note-confirm")
+            compose.click("note-cancel")
+            assertEquals(2, container.repository().notesForVehicle(vehicleId).size)
+            scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
+            compose.waitForTag("note-confirm")
+            compose.click("note-confirm")
+            compose.waitForNoTag("vehicle-note:${notes[1].id}")
+            assertEquals(listOf("Second note"), container.repository().notesForVehicle(vehicleId).map { it.text })
         }
     }
 }

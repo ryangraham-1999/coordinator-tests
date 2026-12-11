@@ -20,6 +20,41 @@ data class Vehicle(
     @ColumnInfo(name = "vehicle_type", defaultValue = "'car'") val vehicleType: String = DEFAULT_VEHICLE_TYPE,
 )
 
+/** A note on the whole vehicle (version 9). [createdAt] is the time it was added (epoch millis UTC); a note is never edited, so it stays true. */
+@Entity(
+    tableName = "vehicle_note",
+    foreignKeys = [ForeignKey(entity = Vehicle::class, parentColumns = ["id"], childColumns = ["vehicle_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("vehicle_id")],
+)
+data class VehicleNote(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "vehicle_id") val vehicleId: String,
+    val text: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** When the text was last changed (epoch millis UTC); null for a note never edited. */
+    @ColumnInfo(name = "updated_at") val updatedAt: Long? = null,
+) {
+    /** The time shown for the note: when it was last changed, else when it was added. */
+    val shownAt: Long get() = updatedAt ?: createdAt
+}
+
+/** An earlier version of a vehicle note, kept when the note is edited (version 9). Stored only; no screen shows it yet. */
+@Entity(
+    tableName = "vehicle_note_edit",
+    foreignKeys = [ForeignKey(entity = VehicleNote::class, parentColumns = ["id"], childColumns = ["note_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("note_id")],
+)
+data class VehicleNoteEdit(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "note_id") val noteId: String,
+    /** The text before the edit. */
+    val text: String,
+    /** When this text was written: the note's `updated_at`, or its `created_at` for the first version. */
+    @ColumnInfo(name = "written_at") val writtenAt: Long,
+    /** When it was replaced by the edit. */
+    @ColumnInfo(name = "replaced_at") val replacedAt: Long,
+)
+
 /** The type every vehicle and list has until the owner changes it (4.27). */
 const val DEFAULT_VEHICLE_TYPE = "car"
 
@@ -38,7 +73,24 @@ data class Inspection(
     /** 0..999,999 (4.9). */
     val mileage: Int,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** The inspection type picked for it ([InspectionType.id]); null when none was chosen (version 8). */
+    @ColumnInfo(name = "type_id") val typeId: String? = null,
 )
+
+/** A kind of inspection the owner can pick (version 8). Types are only added and hidden, never renamed or deleted. */
+@Entity(tableName = "inspection_type", indices = [Index(value = ["name_key"], unique = true)])
+data class InspectionType(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "name_key") val nameKey: String,
+    val position: Int,
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+) {
+    companion object {
+        const val PART_EXCHANGE_ID = "type-part-exchange"
+        const val MOTABILITY_ID = "type-motability"
+    }
+}
 
 @Entity(tableName = "tag_list", indices = [Index(value = ["name_key"], unique = true)])
 data class TagList(
@@ -196,6 +248,8 @@ data class Person(
     /** Epoch ms UTC, from the Repository's clock. */
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** 1 when the Text button opens a WhatsApp chat instead of the phone's texts (version 7); 0 by default. */
+    @ColumnInfo(name = "whatsapp", defaultValue = "0") val whatsapp: Boolean = false,
 )
 
 /**

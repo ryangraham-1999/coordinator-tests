@@ -78,6 +78,13 @@ class PeopleSearchTest {
     }
 
     @Test
+    fun whoAnswersIsSearched() {
+        val e = Entry("x", "Kerr Dents", "Kerr Dents", "Debbie and Sam", null, null, false, emptyList())
+        assertTrue(People.matches("debbie", e))
+        assertTrue(!People.matches("zebrapaint", e))
+    }
+
+    @Test
     fun generatedBookFindsEachPersonByASubstringOfEachField() {
         val people = generated("book", 2_000)
         val r = random("book.queries")
@@ -90,7 +97,7 @@ class PeopleSearchTest {
         }
         var checked = 0
         for (p in people) {
-            for (field in listOfNotNull(p.name, p.jobTitle, p.does, p.email)) {
+            for (field in listOfNotNull(p.name, p.jobTitle, p.email)) {
                 val q = slice(field) ?: continue
                 assertTrue("'$q' of '$field' must find ${p.name}", People.matches(q, p)); checked++
             }

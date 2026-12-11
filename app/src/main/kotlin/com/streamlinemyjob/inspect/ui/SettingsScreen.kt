@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     var freeBytes by mutableStateOf<Long?>(null)
         private set
 
+    /** The "warn about a second finding on the same area" switch. */
+    var warnSameArea by mutableStateOf(true)
+        private set
+
+    fun setWarn(on: Boolean) {
+        warnSameArea = on
+        viewModelScope.launch { io { container.repository().setWarnSameArea(on) } }
+    }
+
     private var loading: Job? = null
 
     /**
@@ -69,6 +79,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         loading?.cancel()
         loading = viewModelScope.launch {
             lists = io { container.repository().settingsLists() }
+            warnSameArea = io { container.repository().warnSameArea() }
             folderName = io { container.repository().photoFolder()?.let { SafPhotoFolder.nameOf(it) } }
             val report = io {
                 val loaded = try { container.repository().storageFigures() } catch (e: java.io.IOException) { null }
@@ -122,7 +133,7 @@ private fun SectionHeading(id: String, text: String) {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}, openInspectionTypes: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
@@ -136,11 +147,29 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                 }
                 HorizontalDivider()
             }
+            item(key = "section-findings") { SectionHeading("findings", "Findings") }
+            item(key = "warn-same-area") {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Warn about a second finding on the same area", style = MaterialTheme.typography.titleMedium)
+                        Text("When off, Save just adds it without asking", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Switch(checked = vm.warnSameArea, onCheckedChange = vm::setWarn, modifier = Modifier.testTag("warn-same-area"))
+                }
+                HorizontalDivider()
+            }
             item(key = "section-lists") { SectionHeading("lists", "Lists") }
             items(vm.lists, key = { it.id }) { list ->
                 TapRow(onClick = { openList(list.id) }, modifier = Modifier.testTag("list-row:${list.id}")) {
                     Text(markedName(list.name, list.removed), style = MaterialTheme.typography.titleMedium)
                     Text("${list.activeValues} values", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "inspection-types") {
+                TapRow(onClick = openInspectionTypes, modifier = Modifier.testTag("open-inspection-types")) {
+                    Text("Inspection types", style = MaterialTheme.typography.titleMedium)
+                    Text("Part exchange, Motability and any you add", style = MaterialTheme.typography.bodyMedium)
                 }
                 HorizontalDivider()
             }

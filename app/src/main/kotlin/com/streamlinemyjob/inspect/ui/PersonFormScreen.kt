@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,12 +50,14 @@ class PersonFormViewModel(
 ) : ViewModel() {
     var name by mutableStateOf(if (personId == null) prefillName.orEmpty() else "")
     var title by mutableStateOf("")
+    /** "Who answers": the names of the people who answer a shared company line (External only; stored in the old `does` column). */
     var does by mutableStateOf("")
     var phone by mutableStateOf(if (personId == null) prefillPhone.orEmpty() else "")
     var email by mutableStateOf("")
 
     /** Null until Internal or External is picked; stays null for a new person (choice 2). */
     var internal by mutableStateOf<Boolean?>(null)
+    var whatsapp by mutableStateOf(false)
     var ticked by mutableStateOf<Set<String>>(emptySet())
     var choices by mutableStateOf<List<ActionChoice>>(emptyList())
         private set
@@ -70,7 +73,7 @@ class PersonFormViewModel(
     private var loaded = false
 
     /** What the form opened with (4.8): a new person's contact prefill counts as opened with; an edit's own details. */
-    private val tracker = ChangeTracker { listOf(name, title, does, phone, email, internal, ticked) }
+    private val tracker = ChangeTracker { listOf(name, title, does, phone, email, internal, whatsapp, ticked) }
     val guard = DiscardGuard { tracker.changed }
 
     // A new person opens at once, with the contact prefill (see the vehicle form).
@@ -94,8 +97,10 @@ class PersonFormViewModel(
             }
             choices = data.first
             data.second?.let { p ->
-                name = p.name; title = p.jobTitle.orEmpty(); does = p.does.orEmpty(); phone = p.phone.orEmpty(); email = p.email.orEmpty()
+                name = if (!p.internal && p.jobTitle != null && com.streamlinemyjob.inspect.core.Text.key(p.name) == com.streamlinemyjob.inspect.core.Text.key(p.jobTitle)) "" else p.name // a company-only entry shows no name
+                title = p.jobTitle.orEmpty(); does = p.does.orEmpty(); phone = p.phone.orEmpty(); email = p.email.orEmpty()
                 internal = p.internal
+                whatsapp = p.whatsapp
             }
             ticked = data.third
             if (personId != null) tracker.markOpened()
@@ -106,13 +111,18 @@ class PersonFormViewModel(
         ticked = if (on) ticked + actionId else ticked - actionId
     }
 
+    /** A field's error goes as soon as the field is edited, so "Type a name." does not stay under a name that has been typed. */
+    fun clearProblem(field: PersonField) {
+        if (field in problems) problems = problems - field
+    }
+
     fun dismissSameName() {
         sameNameText = null
     }
 
     /** Saves; [saved] gets the person's id, choice 13's lines for the person screen, and whether the person is new. */
     fun save(confirmedSameName: Boolean, saved: (String, List<String>, Boolean) -> Unit) {
-        val fields = PersonFields(name, title, does, phone, email, internal)
+        val fields = PersonFields(name, title, does, phone, email, internal, whatsapp)
         val wanted = ticked
         sameNameText = null
         viewModelScope.launch {
@@ -172,14 +182,20 @@ fun PersonFormScreen(
     ScreenFrame(title = if (personId == null) "Add person" else "Edit person", guard = vm.guard, scroll = formScroll, bottomAction = BottomAction("person-save", "Save") { vm.save(false, saved) }) {
         Column(Modifier.verticalScroll(formScroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ErrorText(vm.error)
-            Field("person-name", "Name", vm.name, { vm.name = it }, vm.problems[PersonField.NAME], KeyboardType.Text, KeyboardCapitalization.Words)
-            Field("person-title", "Job title", vm.title, { vm.title = it }, vm.problems[PersonField.TITLE], KeyboardType.Text, KeyboardCapitalization.Sentences)
-            Field("person-does", "What they do", vm.does, { vm.does = it }, vm.problems[PersonField.DOES], KeyboardType.Text, KeyboardCapitalization.Sentences)
-            Field("person-phone", "Phone", vm.phone, { vm.phone = it }, vm.problems[PersonField.PHONE], KeyboardType.Phone, KeyboardCapitalization.None)
-            Field("person-email", "Email", vm.email, { vm.email = it }, vm.problems[PersonField.EMAIL], KeyboardType.Email, KeyboardCapitalization.None)
+            Field("person-name", if (vm.internal == false) "Name (empty if it is a company line)" else "Name", vm.name, { vm.name = it; vm.clearProblem(PersonField.NAME) }, vm.problems[PersonField.NAME], KeyboardType.Text, KeyboardCapitalization.Words)
+            Field("person-title", PeopleText.titleLabel(vm.internal), vm.title, { vm.title = it; vm.clearProblem(PersonField.TITLE) }, vm.problems[PersonField.TITLE], KeyboardType.Text, KeyboardCapitalization.Sentences)
+            if (vm.internal == false) {
+                Field("person-does", "Who answers (names)", vm.does, { vm.does = it; vm.clearProblem(PersonField.DOES) }, vm.problems[PersonField.DOES], KeyboardType.Text, KeyboardCapitalization.Words)
+            }
+            Field("person-phone", "Phone", vm.phone, { vm.phone = it; vm.clearProblem(PersonField.PHONE) }, vm.problems[PersonField.PHONE], KeyboardType.Phone, KeyboardCapitalization.None)
+            Field("person-email", "Email", vm.email, { vm.email = it; vm.clearProblem(PersonField.EMAIL) }, vm.problems[PersonField.EMAIL], KeyboardType.Email, KeyboardCapitalization.None)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text("Text via WhatsApp", modifier = Modifier.weight(1f))
+                Switch(checked = vm.whatsapp, onCheckedChange = { vm.whatsapp = it }, modifier = Modifier.testTag("person-whatsapp"))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                FilterChip(selected = vm.internal == true, onClick = { vm.internal = true }, label = { Text("Internal") }, modifier = Modifier.testTag("person-internal"))
-                FilterChip(selected = vm.internal == false, onClick = { vm.internal = false }, label = { Text("External") }, modifier = Modifier.testTag("person-external"))
+                FilterChip(selected = vm.internal == true, onClick = { vm.internal = true; vm.clearProblem(PersonField.KIND) }, label = { Text("Internal") }, modifier = Modifier.testTag("person-internal"))
+                FilterChip(selected = vm.internal == false, onClick = { vm.internal = false; vm.clearProblem(PersonField.KIND) }, label = { Text("External") }, modifier = Modifier.testTag("person-external"))
             }
             vm.problems[PersonField.KIND]?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("person-kind-error"))
