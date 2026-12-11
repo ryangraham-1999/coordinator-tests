@@ -539,6 +539,15 @@ class Repository(
 
     fun finding(id: String): Finding? = findings.get(id)
 
+    /**
+     * Fast mode's same-area check (stage 6 design 4.6): the earliest finding of the inspection on [areaValueId], or null when there is none or the
+     * same-area warning is switched off. The same rule `checkFinding` applies at Save.
+     */
+    fun sameAreaFinding(inspectionId: String, areaValueId: String): ResolvedFinding? = db.runInTransaction<ResolvedFinding?> {
+        if (!warnSameArea()) return@runInTransaction null
+        findingsForInspection(inspectionId).firstOrNull { it.areaValueId == areaValueId }?.let { ResolvedFinding(it, view(it)) }
+    }
+
     /** An inspection's findings, by `created_at`. */
     fun findingsForInspection(inspectionId: String): List<Finding> =
         findings.forInspection(inspectionId).sortedWith(compareBy<Finding> { it.createdAt }.thenBy { it.id })

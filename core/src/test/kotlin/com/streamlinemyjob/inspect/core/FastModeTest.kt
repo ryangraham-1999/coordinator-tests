@@ -169,4 +169,20 @@ class FastModeTest {
         assertEquals(emptyList<Any>(), FastModeSeed.rowsFor(setOf("x"), setOf("y")).first)
         assertEquals(emptyList<Any>(), FastModeSeed.rowsFor(setOf("x"), setOf("y")).second)
     }
+
+    @Test
+    fun panelsRegionsAreTappableOnlyWhenTheirValueIsASwitchedOnPanelsButton() {
+        repeat(300) {
+            val c = randomConfig()
+            val buttons = FastMode.areaOffer(FastStep.PANELS, c).buttons.map { it.value.id }
+            val allValues = c.values.map { it.id }
+            // Random links: some regions point at Panels buttons, some at other values, some at nothing.
+            val links = (0 until rnd.nextInt(0, 12)).associate { "R$it" to (if (rnd.nextInt(4) == 0 || allValues.isEmpty()) null else allValues[rnd.nextInt(allValues.size)]) }
+            val offer = FastMode.panelsOffer(c, links)
+            assertEquals(links.filter { it.value != null && it.value in buttons }.keys, offer.tappable.keys)
+            assertTrue(offer.tappable.values.all { it in buttons })
+            // A button is under the drawing exactly when no tappable region reaches it.
+            assertEquals(buttons.filter { it !in offer.tappable.values }, offer.offDrawing.map { it.value.id })
+        }
+    }
 }

@@ -57,6 +57,12 @@ data class AreaOffer(val buttons: List<AreaButton>, val switchedOff: List<Switch
 /** A Fix button; [valueId] null is "No action". */
 data class FixButton(val valueId: String?, val name: String)
 
+/**
+ * What the Panels step's Which part? screen shows (design 4.6): [tappable] maps each region of the drawing whose linked value is a Panels button
+ * to that value; every other region is drawn greyed. [offDrawing] are the Panels buttons no region reaches ("Not on the drawing").
+ */
+data class PanelsOffer(val tappable: Map<RegionId, String>, val offDrawing: List<AreaButton>)
+
 object FastMode {
     const val NO_ACTION = "No action"
     const val FINDING_STEP_COUNT = 4
@@ -92,6 +98,22 @@ object FastMode {
         }
         return AreaOffer(on, off)
     }
+
+    /**
+     * 4.6 Panels: [links] is every region's linked value (null = not linked). A region is tappable only when its value is one of the
+     * Panels step's switched-on buttons; a Panels button no tappable region reaches goes under the drawing.
+     */
+    fun panelsOffer(config: FastConfig, links: Map<RegionId, String?>): PanelsOffer {
+        val buttons = areaOffer(FastStep.PANELS, config).buttons
+        val ids = buttons.map { it.value.id }.toSet()
+        val tappable = links.entries.mapNotNull { (region, value) -> if (value != null && value in ids) region to value else null }.toMap()
+        val reached = tappable.values.toSet()
+        return PanelsOffer(tappable, buttons.filter { it.value.id !in reached })
+    }
+
+    /** The region a tap at ([x], [y]) drawing units picks on the Panels step: its value id, or null (a gap, or a greyed region). */
+    fun panelsTap(drawing: Drawing, offer: PanelsOffer, x: Double, y: Double): String? =
+        Hit.resolve(drawing, x, y)?.let { offer.tappable[it] }
 
     /** True when the value has a `fast_value_fit` row for [step]; no rows at all means it fits no step. */
     fun fits(valueId: String, step: FastStep, config: FastConfig): Boolean = (valueId to step) in config.fits
