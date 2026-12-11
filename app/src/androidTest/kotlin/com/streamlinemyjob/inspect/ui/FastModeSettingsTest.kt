@@ -58,8 +58,19 @@ class FastModeSettingsTest {
     @Test
     fun switchingAListMovesItsButtonsToSwitchedOff() {
         val r = open("switch")
-        val list = areaLists().filter { l -> cfg().listSteps.any { it.listId == l.id && it.step != null && it.on } }.random(r)
-        val step = FastMode.stepOfList(list.id, cfg())!!
+        // The generated seed may have no step for a list: put a random one on a random step with the screen first.
+        val list = areaLists().filter { l -> cfg().values.any { it.listId == l.id && !it.removed } }.random(r)
+        val step = FastStep.entries.random(r)
+        scrollTo("fast-list-step:${list.id}:${step.code}")
+        compose.activate("fast-list-step:${list.id}:${step.code}")
+        compose.waitLabelled("list ${list.id} on ${step.code}") { FastMode.stepOfList(list.id, cfg()) == step }
+        if (!cfg().listSteps.first { it.listId == list.id }.on) {
+            scrollTo("fast-list-on:${list.id}")
+            compose.activate("fast-list-on:${list.id}")
+            compose.waitLabelled("list ${list.id} on") { cfg().listSteps.first { it.listId == list.id }.on }
+        }
+        // The list must hold a live value for the buttons to show.
+        assertTrue(cfg().values.any { it.listId == list.id && !it.removed })
         assertTrue(FastMode.areaOffer(step, cfg()).buttons.any { it.list.id == list.id })
         scrollTo("fast-list-on:${list.id}")
         compose.activate("fast-list-on:${list.id}")
