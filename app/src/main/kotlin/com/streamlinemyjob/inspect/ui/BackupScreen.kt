@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.data.Ok
 import com.streamlinemyjob.inspect.data.Refused
+import com.streamlinemyjob.inspect.data.RepoCodes
 import com.streamlinemyjob.inspect.photo.SafPhotoFolder
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -89,14 +90,39 @@ class BackupViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** The owner picked [uri] (or the photo folder) for the backup: turn it on there and save the first copy. */
-    fun turnOn(context: android.content.Context, uri: Uri?, persist: Boolean = true) {
+    /** A picked folder that already holds a backup: the screen asks whether to restore it or replace it. [cars] is null when it can't be read. */
+    data class Existing(val uri: Uri, val persist: Boolean, val cars: Int?)
+
+    var existing by mutableStateOf<Existing?>(null)
+        private set
+
+    /**
+     * The owner picked [uri] (or the photo folder) for the backup: turn it on there and save the first copy. A folder that already holds
+     * a backup is not taken over: [existing] is set and the screen asks first. [replace] is the owner's answer "Replace it".
+     */
+    fun turnOn(context: android.content.Context, uri: Uri?, persist: Boolean = true, replace: Boolean = false) {
         if (uri == null) return
         task {
-            when (val result = io { container.turnBackupOn(uri, keep(context.applicationContext, persist)) }) {
+            when (val result = io { container.turnBackupOn(uri, keep(context.applicationContext, persist), replace) }) {
                 is Ok -> error = null
-                is Refused -> error = Messages.forCode(result.code, result.detail)
+                is Refused -> if (result.code == RepoCodes.BACKUP_EXISTS) {
+                    error = null
+                    existing = Existing(uri, persist, result.detail.toIntOrNull())
+                } else {
+                    error = Messages.forCode(result.code, result.detail)
+                }
             }
+        }
+    }
+
+    /** The owner answered the "already has a backup" question: restore it ([restoreIt] true), replace it (false), or leave it (null). */
+    fun answerExisting(context: android.content.Context, restoreIt: Boolean?) {
+        val asked = existing ?: return
+        existing = null
+        when (restoreIt) {
+            true -> restore(context, asked.uri, asked.persist)
+            false -> turnOn(context, asked.uri, asked.persist, replace = true)
+            null -> Unit
         }
     }
 
@@ -230,6 +256,37 @@ fun BackupScreen(container: AppContainer) {
                 TextButton(onClick = { confirmRestore = false }, modifier = Modifier.testTag("backup-restore-cancel")) { Text("Cancel") }
             },
             modifier = Modifier.testTag("backup-restore-dialog"),
+        )
+    }
+    vm.existing?.let { asked ->
+        val cars = asked.cars
+        val now = "${vm.vehicles} ${if (vm.vehicles == 1) "car" else "cars"}"
+        AlertDialog(
+            onDismissRequest = { vm.answerExisting(context, null) },
+            title = { Text("This folder already has a backup") },
+            text = {
+                Text(
+                    if (cars != null) {
+                        "The backup in this folder holds $cars ${if (cars == 1) "car" else "cars"}. Restore it to bring those records back into " +
+                            "the app (this replaces what's in the app now, $now). Or replace the backup with what's in the app now, which deletes " +
+                            "the backup in the folder."
+                    } else {
+                        "There is a Coordinator backup in this folder, but this version of the app can't read it. Replacing it deletes it " +
+                            "and saves what's in the app now ($now)."
+                    },
+                    modifier = Modifier.testTag("backup-exists-text"),
+                )
+            },
+            confirmButton = {
+                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                    if (cars != null) {
+                        TextButton(onClick = { vm.answerExisting(context, true) }, modifier = Modifier.testTag("backup-exists-restore")) { Text("Restore it") }
+                    }
+                    TextButton(onClick = { vm.answerExisting(context, false) }, modifier = Modifier.testTag("backup-exists-replace")) { Text("Replace it") }
+                    TextButton(onClick = { vm.answerExisting(context, null) }, modifier = Modifier.testTag("backup-exists-cancel")) { Text("Cancel") }
+                }
+            },
+            modifier = Modifier.testTag("backup-exists-dialog"),
         )
     }
 }

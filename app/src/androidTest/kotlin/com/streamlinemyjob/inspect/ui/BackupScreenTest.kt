@@ -110,12 +110,93 @@ class BackupScreenTest {
         }
     }
 
+    /** A backup holding [cars] cars in the test folder, made by the app, then a fresh install (database gone, backup off). */
+    private fun backupWithCarsThenReinstall(cars: Int) {
+        TestDocumentsProvider.reset(context)
+        reset()
+        val regs = RegGenerator(random("${BackupScreenTest::class.qualifiedName}.existing"))
+        repeat(cars) { assertTrue(container.repository().addVehicle(regs.next().typed) is Ok) }
+        DbBackup.write(container.database(), java.io.File(context.cacheDir, "backup-test"), backupFolder())
+        reset()
+        assertEquals(0, container.vehicleCount())
+        assertEquals(null, container.backupUri)
+        container.backupDelayMs = 200
+        TestHooks.useFolderPick(TestDocumentsProvider.treeUri(context, sub = "Backup"))
+    }
+
+    private fun carsInTheBackup(): Int {
+        val found = DbBackup.find(backupFolder(), java.io.File(context.cacheDir, "backup-check"), container.database().openHelper.readableDatabase.version)
+        assertTrue("a whole backup is in the folder: $found", found is DbBackup.Found.Usable)
+        found as DbBackup.Found.Usable
+        found.file.delete()
+        return found.vehicles
+    }
+
+    /**
+     * Owner's report, 11 Dec 2026: after a reinstall, picking the folder that held the backup turned the backup on and, a moment later,
+     * replaced the old backup with the new install's empty records (saving the setting was itself a change). Now picking that folder
+     * asks first, writes nothing while it asks (even after more changes and well past the copy delay), and "Restore it" brings it back.
+     */
     @Test
-    fun pickingAFolderThatAlreadyHasABackupDoesNotOverwriteIt() {
+    fun pickingAFolderThatAlreadyHasABackupAsksAndNeverOverwritesIt() {
+        backupWithCarsThenReinstall(2)
+        launchHome().use {
+            compose.openFromHome("settings")
+            compose.scrollListTo("settings-scroll", "open-backup")
+            compose.click("open-backup")
+            compose.waitForTag("backup-pick")
+            compose.click("backup-pick")
+            compose.waitForTag("backup-exists-dialog")
+            compose.waitForTag("backup-exists-text").assertTextContains("holds 2 cars", substring = true)
+            // Changes while the question is up, and time well past the copy delay: the old backup must stay as it was.
+            assertTrue(container.repository().addVehicle(RegGenerator(random("${BackupScreenTest::class.qualifiedName}.new")).next().typed) is Ok)
+            Thread.sleep(container.backupDelayMs * 10)
+            assertEquals("the old backup is untouched", 2, carsInTheBackup())
+            assertEquals("the backup is not on yet", null, container.backupUri)
+
+            compose.click("backup-exists-restore")
+            compose.waitForTag("backup-restored").assertTextContains("Restored 2 cars from the backup.", substring = true)
+            compose.waitForTag("backup-state").assertTextContains("Backup is on", substring = true)
+        }
+        assertEquals(2, container.vehicleCount())
+        Thread.sleep(container.backupDelayMs * 10)
+        assertEquals("the backup still holds the restored cars", 2, carsInTheBackup())
+        assertTrue(container.turnBackupOff() is Ok)
+    }
+
+    /** "Replace it" is the only way the old backup goes: then the backup is on and holds what is in the app. "Cancel" leaves it all alone. */
+    @Test
+    fun replaceItIsTheOnlyWayAnOldBackupIsReplaced() {
+        backupWithCarsThenReinstall(2)
+        launchHome().use {
+            compose.openFromHome("settings")
+            compose.scrollListTo("settings-scroll", "open-backup")
+            compose.click("open-backup")
+            compose.waitForTag("backup-pick")
+            compose.click("backup-pick")
+            compose.waitForTag("backup-exists-dialog")
+            compose.click("backup-exists-cancel")
+            compose.waitForNoTag("backup-exists-dialog")
+            compose.waitForTag("backup-state").assertTextContains("Backup is off", substring = true)
+            assertEquals(2, carsInTheBackup())
+
+            compose.click("backup-pick")
+            compose.waitForTag("backup-exists-dialog")
+            compose.click("backup-exists-replace")
+            compose.waitForTag("backup-state").assertTextContains("Backup is on", substring = true)
+        }
+        assertEquals("the backup now holds the app's records", 0, carsInTheBackup())
+        assertTrue(container.turnBackupOff() is Ok)
+    }
+
+    /** A folder with a file of the backup's name that is not a database: the question still comes, without "Restore it". */
+    @Test
+    fun anUnreadableBackupIsNotReplacedWithoutAsking() {
         TestDocumentsProvider.reset(context)
         reset()
         val old = ByteArray(64) { (it + 1).toByte() }
         backupFolder().write(DbBackup.FILE, old)
+        container.backupDelayMs = 200
         TestHooks.useFolderPick(TestDocumentsProvider.treeUri(context, sub = "Backup"))
         launchHome().use {
             compose.openFromHome("settings")
@@ -123,11 +204,13 @@ class BackupScreenTest {
             compose.click("open-backup")
             compose.waitForTag("backup-pick")
             compose.click("backup-pick")
-            compose.waitForTag("backup-state").assertTextContains("Backup is on", substring = true)
+            compose.waitForTag("backup-exists-text").assertTextContains("can't read it", substring = true)
+            compose.waitLabelled("no Restore it") { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("backup-exists-restore")).fetchSemanticsNodes().isEmpty() }
+            Thread.sleep(container.backupDelayMs * 10)
             val kept = backupFolder().open(DbBackup.FILE).use { it.readBytes() }
-            assertEquals("the old backup is untouched", old.toList(), kept.toList())
-            // Leave nothing running that could write into the shared test folder during the next test.
-            assertTrue(container.turnBackupOff() is Ok)
+            assertEquals("the old file is untouched", old.toList(), kept.toList())
+            compose.click("backup-exists-cancel")
         }
+        assertEquals(null, container.backupUri)
     }
 }

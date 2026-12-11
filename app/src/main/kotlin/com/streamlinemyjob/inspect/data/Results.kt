@@ -130,6 +130,12 @@ object RepoCodes {
     const val BACKUP_DAMAGED = "BACKUP_DAMAGED"
     const val BACKUP_TOO_NEW = "BACKUP_TOO_NEW"
 
+    /** The backup copy is a whole database but this version of the app could not open it; the detail says why. */
+    const val BACKUP_WONT_OPEN = "BACKUP_WONT_OPEN"
+
+    /** Turning the backup on: the picked folder already holds a backup (detail: its number of cars, or "unreadable"); nothing was saved. */
+    const val BACKUP_EXISTS = "BACKUP_EXISTS"
+
     /** 4.5, 4.7: the camera did not hand back a shot (the capture failed); nothing is saved. */
     const val CAMERA_CAPTURE = "CAMERA_CAPTURE"
 
