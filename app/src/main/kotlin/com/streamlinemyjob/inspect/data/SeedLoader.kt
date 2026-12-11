@@ -1,6 +1,7 @@
 package com.streamlinemyjob.inspect.data
 
 import android.content.Context
+import com.streamlinemyjob.inspect.core.FastModeSeed
 import com.streamlinemyjob.inspect.core.Role
 import com.streamlinemyjob.inspect.core.Seed
 import com.streamlinemyjob.inspect.core.Text
@@ -45,6 +46,14 @@ object SeedLoader {
                     dao.insertValue(TagValue(value.id, list.id, valueName, Text.key(valueName), i))
                 }
             }
+            // fast mode's starting rows (stage 6 design 4.2), for the lists and values this seed has
+            val (steps, fits) = FastModeSeed.rowsFor(
+                seed.lists.map { it.id }.toSet(),
+                seed.lists.flatMap { l -> l.values.map { it.id } }.toSet(),
+            )
+            val fast = db.fastModeDao()
+            steps.forEach { (id, step, on) -> fast.putListStep(FastListStepRow(id, step.code, on)) }
+            fits.forEach { (id, step) -> fast.putFit(FastValueFit(id, step.code)) }
             true
         }
     }

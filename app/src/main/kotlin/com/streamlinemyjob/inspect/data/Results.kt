@@ -73,6 +73,8 @@ sealed interface TapResult {
 
 /** The Repository's own refusal codes (4.12); the input codes are in core's `Codes`. */
 object RepoCodes {
+    /** A fast mode step code that is not INTERIOR, WHEELS or PANELS (version 10). */
+    const val BAD_STEP = "BAD_STEP"
     /** A vehicle note with no text. */
     const val NOTE_EMPTY = "NOTE_EMPTY"
     const val ROLE_MISMATCH = "ROLE_MISMATCH"

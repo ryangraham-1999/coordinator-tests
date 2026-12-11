@@ -98,7 +98,7 @@ class MigrationTest {
             helper.createDatabase(name, from).use { fill(it, s, from); prepare(it) }
             helper.runMigrationsAndValidate(name, 3, true, *migrations.toTypedArray()).close()
             val db = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(*migrations.toTypedArray(), MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).allowMainThreadQueries().build()
+                .addMigrations(*migrations.toTypedArray(), MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).allowMainThreadQueries().build()
             try {
                 assertEquals("no region link before the loader", 0, db.regionLinkDao().all().size)
                 RegionLinkLoader.run(db, drawing, ConfirmedDrawing.links)
@@ -201,7 +201,7 @@ class MigrationTest {
             helper.createDatabase(name, 2).use { fill(it, before, 2) }
             helper.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3).close()
             val db = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).allowMainThreadQueries().build()
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).allowMainThreadQueries().build()
             try {
                 val first = RegionLinkLoader.run(db, drawing, ConfirmedDrawing.links)
                 assertEquals(drawing.regions.size, first.linked + first.notLinked)
