@@ -1,6 +1,5 @@
 package com.streamlinemyjob.inspect.data
 
-import com.streamlinemyjob.inspect.core.FastModeSeed
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -166,38 +165,5 @@ val MIGRATION_8_9: Migration = object : Migration(8, 9) {
                 "FOREIGN KEY(`note_id`) REFERENCES `vehicle_note`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_note_edit_note_id` ON `vehicle_note_edit` (`note_id`)")
-    }
-}
-
-/**
- * Version 9 to 10 (fast mode, stage 6 design 4.2): the tables `fast_list_step`, `fast_value_fit` and `inspection_step_check`, seeded from
- * [FastModeSeed] for the lists and values the database has (a removed one is seeded the same way; one that does not exist gets no row).
- * Every finding, inspection and list is kept.
- */
-val MIGRATION_9_10: Migration = object : Migration(9, 10) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `fast_list_step` (`list_id` TEXT NOT NULL, `step` TEXT, `on` INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(`list_id`), " +
-                "FOREIGN KEY(`list_id`) REFERENCES `tag_list`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        )
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `fast_value_fit` (`value_id` TEXT NOT NULL, `step` TEXT NOT NULL, PRIMARY KEY(`value_id`, `step`), " +
-                "FOREIGN KEY(`value_id`) REFERENCES `tag_value`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        )
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `inspection_step_check` (`inspection_id` TEXT NOT NULL, `step` TEXT NOT NULL, `checked_at` INTEGER NOT NULL, " +
-                "PRIMARY KEY(`inspection_id`, `step`), FOREIGN KEY(`inspection_id`) REFERENCES `inspection`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        )
-        val listIds = HashSet<String>()
-        db.query("SELECT `id` FROM `tag_list`").use { while (it.moveToNext()) listIds.add(it.getString(0)) }
-        val valueIds = HashSet<String>()
-        db.query("SELECT `id` FROM `tag_value`").use { while (it.moveToNext()) valueIds.add(it.getString(0)) }
-        val (lists, fits) = FastModeSeed.rowsFor(listIds, valueIds)
-        for ((id, step, on) in lists) {
-            db.execSQL("INSERT OR IGNORE INTO `fast_list_step` (`list_id`, `step`, `on`) VALUES (?, ?, ?)", arrayOf<Any?>(id, step.code, if (on) 1 else 0))
-        }
-        for ((id, step) in fits) {
-            db.execSQL("INSERT OR IGNORE INTO `fast_value_fit` (`value_id`, `step`) VALUES (?, ?)", arrayOf<Any?>(id, step.code))
-        }
     }
 }

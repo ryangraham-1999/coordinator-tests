@@ -3,12 +3,6 @@ package com.streamlinemyjob.inspect.data
 import com.streamlinemyjob.inspect.core.ActionChoice
 import com.streamlinemyjob.inspect.core.Codes
 import com.streamlinemyjob.inspect.core.Dates
-import com.streamlinemyjob.inspect.core.FastConfig
-import com.streamlinemyjob.inspect.core.FastList
-import com.streamlinemyjob.inspect.core.FastListStep
-import com.streamlinemyjob.inspect.core.FastMode
-import com.streamlinemyjob.inspect.core.FastStep
-import com.streamlinemyjob.inspect.core.FastValue
 import com.streamlinemyjob.inspect.core.Drawing
 import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.FindingView
@@ -66,7 +60,6 @@ class Repository(
     private val contractors = db.contractorDao()
     private val vehicleNotes = db.vehicleNoteDao()
     private val types = db.inspectionTypeDao()
-    private val fast = db.fastModeDao()
 
     private fun newId(): String = UUID.randomUUID().toString()
 
@@ -288,59 +281,6 @@ class Repository(
     /** Hides or shows a type. Inspections already using a hidden type keep it. */
     fun setInspectionTypeHidden(id: String, hidden: Boolean): Result<String> = write {
         if (types.setHidden(id, hidden) == 0) Refused(RepoCodes.NOT_FOUND, id) else Ok(id)
-    }
-
-    // ---- Fast mode (version 10, stage 6 design 4.2) ----
-
-    /** Everything fast mode's rules read ([FastMode]): lists, values, `fast_list_step` and `fast_value_fit`. */
-    fun fastConfig(): FastConfig {
-        val lists = tags.allLists()
-        return FastConfig(
-            lists = lists.map { FastList(it.id, it.role, it.name, it.position, it.removed) },
-            values = lists.flatMap { l -> tags.valuesOf(l.id) }.map { FastValue(it.id, it.listId, it.name, it.position, it.removed) },
-            listSteps = fast.listSteps().map { FastListStep(it.listId, FastStep.fromCode(it.step), it.on) },
-            fits = fast.fits().mapNotNull { f -> FastStep.fromCode(f.step)?.let { f.valueId to it } }.toSet(),
-        )
-    }
-
-    /** Puts an area list on a step ([step] null = on no step) keeping its switch; a new row starts switched on. `BAD_STEP` for any other code. */
-    fun setFastListStep(listId: String, step: String?): Result<String> = write {
-        if (step != null && FastStep.fromCode(step) == null) return@write Refused(RepoCodes.BAD_STEP, step)
-        val list = tags.getList(listId) ?: return@write Refused(RepoCodes.NOT_FOUND, listId)
-        if (list.role != Role.AREA) return@write Refused(RepoCodes.ROLE_MISMATCH, listId)
-        val old = fast.listSteps().firstOrNull { it.listId == listId }
-        fast.putListStep(FastListStepRow(listId, step, old?.on ?: true))
-        Ok(listId)
-    }
-
-    /** Switches an area list on or off in fast mode (a list with no row gets one on no step). */
-    fun setFastListOn(listId: String, on: Boolean): Result<String> = write {
-        val list = tags.getList(listId) ?: return@write Refused(RepoCodes.NOT_FOUND, listId)
-        if (list.role != Role.AREA) return@write Refused(RepoCodes.ROLE_MISMATCH, listId)
-        val old = fast.listSteps().firstOrNull { it.listId == listId }
-        fast.putListStep(FastListStepRow(listId, old?.step, on))
-        Ok(listId)
-    }
-
-    /** Ticks or unticks a step for a damage or action value. `BAD_STEP` for any other code. */
-    fun setFastValueFit(valueId: String, step: String, fits: Boolean): Result<String> = write {
-        if (FastStep.fromCode(step) == null) return@write Refused(RepoCodes.BAD_STEP, step)
-        val value = tags.getValue(valueId) ?: return@write Refused(RepoCodes.NOT_FOUND, valueId)
-        if (tags.getList(value.listId)?.role == Role.AREA) return@write Refused(RepoCodes.ROLE_MISMATCH, valueId)
-        if (fits) fast.putFit(FastValueFit(valueId, step)) else fast.deleteFit(valueId, step)
-        Ok(valueId)
-    }
-
-    /** The steps of an inspection recorded as checked with nothing found. */
-    fun checkedSteps(inspectionId: String): Set<FastStep> =
-        fast.checks(inspectionId).mapNotNull { FastStep.fromCode(it.step) }.toSet()
-
-    /** Records (or removes) "<step>: nothing found" on an inspection. `BAD_STEP` for any other code. */
-    fun setStepChecked(inspectionId: String, step: String, checked: Boolean): Result<String> = write {
-        if (FastStep.fromCode(step) == null) return@write Refused(RepoCodes.BAD_STEP, step)
-        if (inspections.get(inspectionId) == null) return@write Refused(RepoCodes.NOT_FOUND, inspectionId)
-        if (checked) fast.putCheck(InspectionStepCheck(inspectionId, step, clock.millis())) else fast.deleteCheck(inspectionId, step)
-        Ok(inspectionId)
     }
 
     /** A vehicle's inspections: newest date first, then newest `created_at`. */
@@ -990,8 +930,6 @@ class Repository(
             same == null -> {
                 val id = newId()
                 tags.insertValue(TagValue(id, listId, name.cleaned, name.key, end))
-                // fast mode (choice 6): a damage or fix added later shows on every step until the owner unticks one
-                if (tags.getList(listId)?.role != Role.AREA) FastMode.stepsForNewValue().forEach { fast.putFit(FastValueFit(id, it.code)) }
                 Ok(id)
             }
             !same.removed -> Refused(Codes.NAME_TAKEN, same.id)

@@ -27,7 +27,7 @@ object DbBackup {
 
     /** Every table of the database: a change to any of them asks for a fresh copy. */
     val TABLES = arrayOf(
-        "vehicle", "inspection", "tag_list", "tag_value", "finding", "region_link", "photo", "app_setting", "person", "action_contractor", "inspection_type", "vehicle_note", "vehicle_note_edit", "fast_list_step", "fast_value_fit", "inspection_step_check",
+        "vehicle", "inspection", "tag_list", "tag_value", "finding", "region_link", "photo", "app_setting", "person", "action_contractor", "inspection_type", "vehicle_note", "vehicle_note_edit",
     )
 
     /** True for the backup's own files, which the photo folder's list leaves out (the owner may pick the photo folder for the backup). */
@@ -66,8 +66,8 @@ object DbBackup {
         /** The copy was made by a newer version of the app than this one, which cannot read it. */
         data class TooNew(val version: Int) : Found()
 
-        /** A file is there but it is not a whole database. */
-        object Damaged : Found()
+        /** A file is there but it is not a whole database; [reason] says what failed (shown in small print, so a fault can be traced). */
+        data class Damaged(val reason: String) : Found()
     }
 
     /**
@@ -84,7 +84,7 @@ object DbBackup {
                 folder.open(name).use { input -> tmp.outputStream().use { input.copyTo(it) } }
             } catch (e: IOException) {
                 tmp.delete()
-                if (worst == Found.None) worst = Found.Damaged
+                if (worst == Found.None) worst = Found.Damaged("could not read $name: ${describe(e)}")
                 continue
             }
             when (val checked = check(tmp, name, currentVersion)) {
@@ -104,7 +104,8 @@ object DbBackup {
             val ok = db.rawQuery("PRAGMA integrity_check", null).use { it.moveToFirst() && it.getString(0) == "ok" }
             val version = db.version
             when {
-                !ok || version < 1 -> Found.Damaged
+                !ok -> Found.Damaged("$name failed the integrity check")
+                version < 1 -> Found.Damaged("$name has no database version")
                 version > currentVersion -> Found.TooNew(version)
                 else -> {
                     val vehicles = db.rawQuery("SELECT COUNT(*) FROM vehicle", null).use { it.moveToFirst(); it.getInt(0) }
@@ -113,7 +114,13 @@ object DbBackup {
             }
         }
     } catch (e: Exception) {
-        Found.Damaged
+        Found.Damaged("$name did not open: ${describe(e)}")
+    }
+
+    /** A short description of [e] for the small print: its class and the first line of its message. */
+    fun describe(e: Throwable): String {
+        val message = e.message?.lineSequence()?.firstOrNull()?.take(160)
+        return if (message.isNullOrBlank()) e.javaClass.simpleName else "${e.javaClass.simpleName}: $message"
     }
 
     /**
