@@ -94,12 +94,12 @@ class ImportTest {
         val tag = random.nextInt(1_000_000)
         // Worked example 1, with a name part made unique to this run so a generated phone book cannot already hold the people.
         val file = csv(
-            "Name,Job title,What they do,Phone,Email,Internal",
-            "\"Smith$tag, John\",Bodyshop manager,\"Paint, \"\"SMART\"\" repairs\",07700 900123,john$tag@example.co.uk,no",
-            "Zoë O’Neill $tag,,Alloy refurb,+44 7700 900456,,yes",
-            ",Valeter,,07700 900789,,no",
+            "Name,Company name,Phone,Email,Internal",
+            "\"Smith$tag, John\",Kerr Dents,07700 900123,john$tag@example.co.uk,no",
+            "Zoë O’Neill $tag,,+44 7700 900456,,yes",
+            ",Valeter Co,07700 900789,,yes",
             "",
-            "Pat Doyle $tag,,,,,maybe",
+            "Pat Doyle $tag,,,,maybe",
         )
         val before = people().size
         launch().use {
@@ -129,10 +129,10 @@ class ImportTest {
             importNow(2)
             assertEquals(before + 2, people().size)
             val john = people().single { it.name == "Smith$tag, John" }
-            assertEquals(listOf("Bodyshop manager", "Paint, \"SMART\" repairs", "07700 900123", "john$tag@example.co.uk", false),
+            assertEquals(listOf("Kerr Dents", null, "07700 900123", "john$tag@example.co.uk", false),
                 listOf(john.jobTitle, john.does, john.phone, john.email, john.internal))
             val zoe = people().single { it.name == "Zoë O’Neill $tag" }
-            assertEquals(listOf(null, "Alloy refurb", "+44 7700 900456", null, true), listOf(zoe.jobTitle, zoe.does, zoe.phone, zoe.email, zoe.internal))
+            assertEquals(listOf(null, null, "+44 7700 900456", null, true), listOf(zoe.jobTitle, zoe.does, zoe.phone, zoe.email, zoe.internal))
 
             // The same file again adds nobody (the screen says both are already there; Import is off).
             openPreview(file)

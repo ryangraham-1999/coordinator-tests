@@ -19,17 +19,17 @@ class PeopleCsvTest {
 
     @Test
     fun example1AppHeadingsUtf8() {
-        val text = "Name,Job title,What they do,Phone,Email,Internal\n" +
-            "\"Smith, John\",Bodyshop manager,\"Paint, \"\"SMART\"\" repairs\",07700 900123,john@example.co.uk,no\n" +
-            "Zoë O’Neill,,Alloy refurb,+44 7700 900456,,yes\n" +
-            ",Valeter,,07700 900789,,no\n" +
+        val text = "Name,Company name,Phone,Email,Internal\n" +
+            "\"Smith, John\",Kerr Dents,07700 900123,john@example.co.uk,no\n" +
+            "Zoë O’Neill,,+44 7700 900456,,yes\n" +
+            ",Valeter Co,07700 900789,,yes\n" +
             "\n" +
-            "Pat Doyle,,,,,maybe\n"
+            "Pat Doyle,,,,maybe\n"
         val p = ready(text)
         assertEquals(2, p.toAdd.size)
         val a = p.toAdd[0]
-        assertEquals(2, a.line); assertEquals("Smith, John", a.name); assertEquals("Paint, \"SMART\" repairs", a.does)
-        assertEquals(false, a.internal); assertEquals("Bodyshop manager", a.jobTitle)
+        assertEquals(2, a.line); assertEquals("Smith, John", a.name); assertNull(a.does)
+        assertEquals(false, a.internal); assertEquals("Kerr Dents", a.jobTitle)
         val b = p.toAdd[1]
         assertEquals(3, b.line); assertEquals("Zoë O’Neill", b.name); assertEquals(true, b.internal); assertNull(b.jobTitle)
         assertEquals(0, p.notGivenCount)
@@ -202,9 +202,33 @@ class PeopleCsvTest {
     }
 
     @Test
+    fun anOldFileWithAWhatTheyDoColumnIgnoresItAndNamesItUnused() {
+        val p = ready("Name,Job title,What they do,Phone,Email,Internal\nAnn Lee,Fitter,Paint,07700 900123,,yes\n")
+        assertEquals(1, p.toAdd.size)
+        assertNull(p.toAdd[0].does); assertEquals("Fitter", p.toAdd[0].jobTitle)
+        assertEquals(1, p.unusedHeadings.size)
+    }
+
+    @Test
+    fun anExternalRowWithNoNameTakesTheCompanyNameAsItsNameAndAnInternalOneIsSkipped() {
+        val p = ready("Name,Company name,Who answers,Phone,Email,Internal\n,Bodywork (Newry),\"Debbie, Sam\",02838324013,,no\n,Kerr Dents,,07700 900123,,yes\n")
+        assertEquals(1, p.toAdd.size)
+        assertEquals("Bodywork (Newry)", p.toAdd[0].name); assertEquals("Bodywork (Newry)", p.toAdd[0].jobTitle); assertEquals("Debbie, Sam", p.toAdd[0].does)
+        assertEquals(listOf(3 to Codes.PERSON_NAME_EMPTY), p.skipped.map { it.line to it.problem.code })
+    }
+
+    @Test
+    fun companyHeadingsFromGoogleAndOutlookFillTheCompanyName() {
+        for (h in listOf("Job title", "Company name", "Company", "Organization")) {
+            val p = ready("Name,$h,Phone,Email,Internal\nAnn Lee,Kerr Dents,07700 900123,,yes\n")
+            assertEquals(h, "Kerr Dents", p.toAdd.single().jobTitle)
+        }
+    }
+
+    @Test
     fun aTenThousandRowFileIsTimed() {
-        val sb = StringBuilder("Name,Job title,What they do,Phone,Email,Internal\n")
-        for (i in 1..10_000) sb.append("\"Person, $i\",Title $i,\"Does \"\"x\"\" $i\",07700 ${900000 + i},p$i@example.com,${if (i % 2 == 0) "yes" else "no"}\n")
+        val sb = StringBuilder("Name,Company name,Phone,Email,Internal\n")
+        for (i in 1..10_000) sb.append("\"Person, $i\",Title $i,07700 ${900000 + i},p$i@example.com,${if (i % 2 == 0) "yes" else "no"}\n")
         val bytes = sb.toString().toByteArray()
         val existing = (1..2_000).map { PersonKey("Person, ${it * 3}", "07700 ${900000 + it * 3}", null) }
         val t0 = System.nanoTime()

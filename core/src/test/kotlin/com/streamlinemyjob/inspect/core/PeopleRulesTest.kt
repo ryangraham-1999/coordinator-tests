@@ -113,4 +113,14 @@ class PeopleRulesTest {
         val c = People.checkPerson("", "t".repeat(61), null, "ab", "x")
         assertEquals(listOf("PERSON_NAME_EMPTY", "PERSON_TITLE_TOO_LONG 61", "PHONE_BAD_CHAR a", "EMAIL_BAD at"), codes(c))
     }
+
+    @Test
+    fun whatsappNumberTurnsAUkNumberIntoTheInternationalForm() {
+        assertEquals("447700900123", People.whatsappNumber("07700 900123"))
+        assertEquals("447700900123", People.whatsappNumber("+44 7700 900123"))
+        assertEquals("447700900123", People.whatsappNumber("0044 7700 900123"))
+        assertEquals("447700900123", People.whatsappNumber("(07700) 900-123"))
+        assertEquals("353871234567", People.whatsappNumber("+353 87 123 4567"))
+        assertEquals("447700900123", People.whatsappNumber("447700900123"))
+    }
 }

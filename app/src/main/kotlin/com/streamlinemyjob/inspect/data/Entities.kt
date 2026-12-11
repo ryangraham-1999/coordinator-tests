@@ -196,6 +196,8 @@ data class Person(
     /** Epoch ms UTC, from the Repository's clock. */
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** 1 when the Text button opens a WhatsApp chat instead of the phone's texts (version 7); 0 by default. */
+    @ColumnInfo(name = "whatsapp", defaultValue = "0") val whatsapp: Boolean = false,
 )
 
 /**

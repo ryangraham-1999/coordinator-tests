@@ -14,6 +14,7 @@ class RecordingOutside : Outside {
     override fun dial(phone: String) = record(OutsideRequests.dial(phone))
     override fun text(phone: String) = record(OutsideRequests.text(phone))
     override fun email(address: String) = record(OutsideRequests.email(address))
+    override fun whatsapp(phone: String) = record(OutsideRequests.whatsapp(phone))
 
     private fun record(request: Pair<String, String>): Boolean {
         seen += request

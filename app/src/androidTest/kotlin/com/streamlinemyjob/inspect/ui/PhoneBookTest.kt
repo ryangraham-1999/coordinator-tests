@@ -105,7 +105,6 @@ class PhoneBookTest {
     private fun fillForm(g: PeopleGenerator.Generated) {
         compose.typeInto("person-name", g.name)
         typeIfAny("person-title", g.jobTitle)
-        typeIfAny("person-does", g.does)
         typeIfAny("person-phone", g.phone)
         typeIfAny("person-email", g.email)
     }
@@ -122,6 +121,10 @@ class PhoneBookTest {
         val before = snapshot().persons.size
         compose.click("person-new")
         compose.waitForTag("person-name")
+        // The "What they do" box is gone and the old Job title box is the Company name box.
+        assertFalse("Who answers shows only for External", has("person-does"))
+        assertTrue("the title box is there", has("person-title"))
+        assertEquals("Company name", PeopleText.titleLabel(null)); assertEquals("Company name", PeopleText.titleLabel(false)); assertEquals("Job title", PeopleText.titleLabel(true))
         fillForm(g)
         for (t in ticks) compose.activate("person-action:$t")
         // Neither Internal nor External is selected for a new person (choice 2): Save is refused under the buttons and saves nothing.
@@ -129,11 +132,38 @@ class PhoneBookTest {
         compose.waitForTag("person-kind-error")
         assertEquals(before, snapshot().persons.size)
         assertEquals("Pick Internal or External.", textOf("person-kind-error"))
+        // Picking Internal or External clears that error at once.
         pickKind(g.internal!!)
+        assertFalse("the kind error goes when a kind is picked", has("person-kind-error"))
         compose.activate("person-save")
         compose.waitForTag("person-view-name")
+        assertFalse("the person screen shows no What they do line", has("person-view-does"))
         compose.waitLabelled("the person to be saved") { snapshot().persons.size == before + 1 }
         return snapshot().persons.single { it.name == g.name && it.phone == g.phone }.id
+    }
+
+    // ---- a shared company line (External, no name) ----------------------------------------------------------------------
+
+    @Test fun anExternalCompanyLineNeedsNoNameAndShowsTheCompanyInTheList() {
+        setUp(rnd("company.line"), false)
+        val company = "Bodywork " + rnd("company.line.n").nextInt(1_000_000)
+        launch().use {
+            openPhoneBook()
+            compose.click("person-new")
+            compose.waitForTag("person-name")
+            assertEquals("Job title", PeopleText.titleLabel(true))
+            compose.typeInto("person-title", company)
+            pickKind(false)
+            assertTrue("Who answers shows once External is picked", has("person-does"))
+            compose.typeInto("person-does", "Debbie, Sam")
+            compose.activate("person-save")
+            compose.waitForTag("person-view-name")
+            assertEquals(company, textOf("person-view-name"))
+            assertEquals("Who answers: Debbie, Sam", textOf("person-view-does"))
+            assertFalse("the company is not shown twice", has("person-view-title"))
+            val saved = snapshot().persons.single { it.name == company }
+            assertEquals(listOf(company, "Debbie, Sam", false), listOf(saved.jobTitle, saved.does, saved.internal))
+        }
     }
 
     // ---- adding through the form, searching, filters --------------------------------------------------------------------
@@ -167,7 +197,7 @@ class PhoneBookTest {
             openPhoneBook()
             waitForText("people-count", PeopleText.count(n))
 
-            // Searching by any part of a name, title or "what they do" finds the person on the screen.
+            // Searching by any part of a name or company name finds the person on the screen.
             val everyone = repo().people()
             fun slice(s: String): String? {
                 val cps = s.codePoints().toArray()
@@ -178,7 +208,7 @@ class PhoneBookTest {
             }
             var searches = 0
             for (p in everyone) {
-                for (field in listOfNotNull(p.person.name, p.person.jobTitle, p.person.does)) {
+                for (field in listOfNotNull(p.person.name, p.person.jobTitle)) {
                     val q = slice(field) ?: continue
                     compose.typeInto("people-search", q)
                     val expected = People.search(everyone.map { it.entry() }, q, People.Filter.ALL)
@@ -485,6 +515,36 @@ class PhoneBookTest {
             assertFalse(has("person-email"))
             assertFalse(has("person-view-phone"))
             assertFalse(has("person-view-email"))
+        }
+    }
+
+    // ---- Text via WhatsApp ------------------------------------------------------------------------------------------------
+
+    @Test fun theWhatsappSwitchChangesWhatTheTextButtonOpens() {
+        setUp(rnd("whatsapp"), false)
+        TestHooks.recordOutside()
+        launch().use { scenario ->
+            openPhoneBook()
+            val unique = "Wa Wendy " + rnd("whatsapp.n").nextInt(1_000_000)
+            // Off by default, turned on through the form.
+            compose.click("person-new")
+            compose.waitForTag("person-name")
+            compose.typeInto("person-name", unique)
+            compose.typeInto("person-phone", "07700 900123")
+            pickKind(true)
+            compose.activate("person-whatsapp")
+            compose.activate("person-save")
+            compose.waitForTag("person-view-name")
+            assertEquals(true, snapshot().persons.single { it.name == unique }.let { repo().person(it.id)!!.whatsapp })
+            assertEquals("Text (WhatsApp)", textOf("person-text"))
+            compose.click("person-text")
+            compose.waitLabelled("the WhatsApp request") { TestHooks.outsideRequests().size == 1 }
+            assertEquals("android.intent.action.VIEW" to "whatsapp://send?phone=447700900123", TestHooks.outsideRequests()[0])
+            // WhatsApp missing: its own message, nothing else.
+            TestHooks.outsideFails(true)
+            compose.click("person-text")
+            compose.waitForTag("error")
+            assertEquals("WhatsApp is not installed on this phone.", textOf("error"))
         }
     }
 
