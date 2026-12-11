@@ -79,8 +79,13 @@ class FastPartTest {
         compose.waitLabelled("picked $valueId (screen says ${pickedText()})") { pickedText()?.contains("Picked: $valueId.") == true }
 
     @Test
-    fun interiorAndWheelsOfferExactlyTheStepsButtonsBigEnough() {
-        for (step in listOf(FastStep.INTERIOR, FastStep.WHEELS)) {
+    fun interiorOffersExactlyTheStepsButtonsBigEnough() = buttonsBigEnough(FastStep.INTERIOR)
+
+    @Test
+    fun wheelsOfferExactlyTheStepsButtonsBigEnough() = buttonsBigEnough(FastStep.WHEELS)
+
+    private fun buttonsBigEnough(step: FastStep) {
+        run {
             openPart("buttons-${step.code}", step) { _, _, i -> if (i % 2 == 0) step else FastStep.entries.first { it != step } }
             val config = container.repository().fastConfig()
             val offer = FastMode.areaOffer(step, config)
