@@ -133,7 +133,7 @@ private fun SectionHeading(id: String, text: String) {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}, openInspectionTypes: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}, openInspectionTypes: () -> Unit = {}, openFastMode: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
@@ -170,6 +170,13 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                 TapRow(onClick = openInspectionTypes, modifier = Modifier.testTag("open-inspection-types")) {
                     Text("Inspection types", style = MaterialTheme.typography.titleMedium)
                     Text("Part exchange, Motability and any you add", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "fast-mode") {
+                TapRow(onClick = openFastMode, modifier = Modifier.testTag("open-fast-mode")) {
+                    Text("Fast mode", style = MaterialTheme.typography.titleMedium)
+                    Text("Which lists, damage types and fixes each step offers", style = MaterialTheme.typography.bodyMedium)
                 }
                 HorizontalDivider()
             }
