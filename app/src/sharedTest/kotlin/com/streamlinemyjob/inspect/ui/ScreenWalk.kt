@@ -59,6 +59,7 @@ object ScreenWalk {
         Entry(Routes.INSPECTION, "inspection") { nav, w -> nav.navigate(Routes.inspection(w.inspectionId)) },
         Entry(Routes.FINDING, "finding") { nav, w -> nav.navigate(Routes.finding(w.inspectionId, w.findingId)) },
         Entry(Routes.CAMERA, "camera") { nav, w -> nav.navigate(Routes.camera(w.findingId)) },
+        Entry(Routes.FAST, "fast") { nav, w -> nav.navigate(Routes.fast(w.inspectionId)) },
         Entry(Routes.FAST_FINDING, "fast-finding") { nav, w -> nav.navigate(Routes.fastFinding(w.inspectionId, "INTERIOR")) },
         Entry(Routes.PHOTO, "photo") { nav, w -> nav.navigate(Routes.photo(w.photoId)) },
         Entry(Routes.SETTINGS, "settings") { nav, _ -> nav.navigate(Routes.SETTINGS) },
