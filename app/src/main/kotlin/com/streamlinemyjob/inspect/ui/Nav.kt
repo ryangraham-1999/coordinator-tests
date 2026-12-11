@@ -30,7 +30,6 @@ object Routes {
     const val INSPECTION_TYPES = "inspection-types"
     const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}&gallery={gallery}"
     const val CAMERA = "camera/{findingId}"
-    const val FAST_FINDING = "fast-finding/{inspectionId}/{step}"
     const val PHOTO = "photo/{photoId}"
     const val PEOPLE = "people"
     const val WHO_DOES_WHAT = "who-does-what"
@@ -53,7 +52,6 @@ object Routes {
     }
 
     fun camera(findingId: String) = "camera/$findingId"
-    fun fastFinding(inspectionId: String, step: String) = "fast-finding/$inspectionId/$step"
     fun photo(photoId: String) = "photo/$photoId"
 
     /** [thenCamera] is the finding whose camera opens once a folder is picked (4.12); [changing] is the Settings case. */
@@ -198,11 +196,6 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
         }
         composable(Routes.CAMERA, arguments = listOf(navArgument("findingId") { type = NavType.StringType })) { entry ->
             CameraScreen(container, entry.arguments!!.getString("findingId")!!, done = { nav.popBackStack() })
-        }
-        // Stage 6 step b: only the Photo step so far; step d..f add the other finding steps and what Next does.
-        composable(Routes.FAST_FINDING, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, navArgument("step") { type = NavType.StringType })) { entry ->
-            val step = com.streamlinemyjob.inspect.core.FastStep.fromCode(entry.arguments?.getString("step"))
-            if (step != null) FastPhotoScreen(container, step, next = {}, leave = { nav.popBackStack() })
         }
         composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.StringType })) { entry ->
             PhotoViewerScreen(container, entry.arguments!!.getString("photoId")!!, done = { nav.popBackStack() })

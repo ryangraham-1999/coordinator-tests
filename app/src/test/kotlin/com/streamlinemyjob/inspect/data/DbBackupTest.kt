@@ -157,7 +157,7 @@ class DbBackupTest {
             assertEquals(DbBackup.Found.None, DbBackup.find(folder, tmp, v))
 
             folder.write(DbBackup.FILE, ByteArray(8192) { (it % 251).toByte() })
-            assertEquals(DbBackup.Found.Damaged, DbBackup.find(folder, tmp, v))
+            assertTrue(DbBackup.find(folder, tmp, v) is DbBackup.Found.Damaged)
 
             // A copy whose database version is newer than this app's.
             folder.delete(DbBackup.FILE)

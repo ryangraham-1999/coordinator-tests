@@ -25,8 +25,6 @@ class CoordinatorApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         current = this
-        // 4.5: a finding left half made (the app was killed) leaves pending photos behind; those older than 24 hours go.
-        Thread { runCatching { container.pending.cleanOld(System.currentTimeMillis()) } }.start()
     }
 
     companion object {
@@ -110,9 +108,6 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     val photoFolder: PhotoFolder by lazy { AppPhotoFolder(appContext) { database().appSettingDao().get(AppSetting.PHOTO_FOLDER) } }
 
     /** What the camera screen takes shots from (4.9): CameraX; the debug build's test hooks swap in a fake. */
-    /** Photos taken for a finding that is not saved yet (stage 6 4.5), kept in the app's cache until Save. */
-    val pending = com.streamlinemyjob.inspect.photo.PendingPhotos(java.io.File(appContext.cacheDir, "pending"))
-
     @Volatile var cameraSource: () -> CameraSource = { CameraXSource(appContext) }
 
     /** Debug hooks (4.9): free space as the camera screen sees it (null = the folder's real figure), and whether the camera permission is granted (null = ask the system). */
@@ -236,26 +231,45 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     /**
      * Turns the backup copy on in the folder [treeUri]: keeps the app's access to it ([keepAccess]), checks the folder can be written,
      * saves the setting and writes the first copy at once. A folder that cannot be used leaves the setting as it was.
+     *
+     * A folder that already holds a backup is never taken over silently (owner's report, 11 Dec 2026: picking the folder after a
+     * reinstall replaced the old backup with the new, empty records a moment later, because saving the setting is itself a change).
+     * Unless [replace] is true, such a folder is refused with [RepoCodes.BACKUP_EXISTS] and nothing is saved, so nothing can write
+     * into it; the detail is the number of cars that backup holds, or "unreadable". The screen then asks: restore it, or replace it.
      */
-    fun turnBackupOn(treeUri: android.net.Uri, keepAccess: (android.net.Uri) -> Unit): com.streamlinemyjob.inspect.data.Result<String> {
-        // A backup already in the picked folder is never overwritten by picking the folder: the first copy is skipped then.
-        var hasBackup = false
+    fun turnBackupOn(
+        treeUri: android.net.Uri,
+        keepAccess: (android.net.Uri) -> Unit,
+        replace: Boolean = false,
+    ): com.streamlinemyjob.inspect.data.Result<String> {
+        val codes = com.streamlinemyjob.inspect.data.RepoCodes
         try {
             keepAccess(treeUri)
             val folder = com.streamlinemyjob.inspect.photo.SafPhotoFolder(appContext, treeUri)
-            if (!folder.isReady()) return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.PHOTO_FOLDER_UNUSABLE, "not writable")
+            if (!folder.isReady()) return com.streamlinemyjob.inspect.data.Refused(codes.PHOTO_FOLDER_UNUSABLE, "not writable")
             folder.delete(PhotoFolder.WRITE_TEST)
             folder.write(PhotoFolder.WRITE_TEST, ByteArray(0))
             folder.delete(PhotoFolder.WRITE_TEST)
-            hasBackup = folder.exists(DbBackup.FILE) || folder.exists(DbBackup.NEW_FILE)
+            val hasBackup = folder.exists(DbBackup.FILE) || folder.exists(DbBackup.NEW_FILE)
+            if (hasBackup && !replace) {
+                val version = database().openHelper.readableDatabase.version
+                val found = DbBackup.find(folder, backupTmpDir, version)
+                val detail = if (found is DbBackup.Found.Usable) {
+                    found.file.delete()
+                    found.vehicles.toString()
+                } else {
+                    BACKUP_UNREADABLE
+                }
+                return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_EXISTS, detail)
+            }
         } catch (e: Exception) {
-            return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.PHOTO_FOLDER_UNUSABLE, e.javaClass.simpleName)
+            return com.streamlinemyjob.inspect.data.Refused(codes.PHOTO_FOLDER_UNUSABLE, e.javaClass.simpleName)
         }
         val saved = repository().setBackupFolder(treeUri.toString())
         if (saved !is com.streamlinemyjob.inspect.data.Ok) return saved
         backupUri = treeUri.toString()
         cancelPendingBackup()
-        if (!hasBackup && !backupNow()) return com.streamlinemyjob.inspect.data.Refused(com.streamlinemyjob.inspect.data.RepoCodes.BACKUP_WRITE, "first copy")
+        if (!backupNow()) return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_WRITE, "first copy")
         return saved
     }
 
@@ -293,7 +307,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
         val usable = when (found) {
             is DbBackup.Found.Usable -> found
             is DbBackup.Found.TooNew -> return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_TOO_NEW, "${found.version}")
-            DbBackup.Found.Damaged -> return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, "")
+            is DbBackup.Found.Damaged -> return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, found.reason)
             DbBackup.Found.None -> return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_NONE, "")
         }
         cancelPendingBackup()
@@ -303,7 +317,7 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
             DbBackup.install(usable.file, dbFile)
         } catch (e: Exception) {
             open(SeedLoader.bundledSeed(appContext))
-            return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, e.javaClass.simpleName)
+            return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, "could not put it in place: ${DbBackup.describe(e)}")
         } finally {
             usable.file.delete()
         }
@@ -313,7 +327,10 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
             close()
             DbBackup.putBack(dbFile)
             open(SeedLoader.bundledSeed(appContext))
-            return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_DAMAGED, e.javaClass.simpleName)
+            // The copy is a whole database but this version of the app could not open it (an upgrade or a check failed).
+            val cause = generateSequence(e as Throwable) { it.cause }.last()
+            val why = if (cause === e) DbBackup.describe(e) else "${DbBackup.describe(e)} / ${DbBackup.describe(cause)}"
+            return com.streamlinemyjob.inspect.data.Refused(codes.BACKUP_WONT_OPEN, "version ${usable.version}: $why")
         }
         DbBackup.dropKept(dbFile)
         repository().setBackupFolder(treeUri.toString())
@@ -396,10 +413,12 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
         appContext.deleteDatabase(AppDatabase.FILE_NAME)
     }
 
-    private companion object {
-        const val BACKUP_DELAY_MS = 2_000L
-        const val LAST_OK = "last_ok"
-        const val LAST_FAILED = "last_failed"
-        const val OFFER_DONE = "restore_offer_done"
+    companion object {
+        /** [turnBackupOn]'s detail for a folder whose backup this app cannot read. */
+        const val BACKUP_UNREADABLE = "unreadable"
+        private const val BACKUP_DELAY_MS = 2_000L
+        private const val LAST_OK = "last_ok"
+        private const val LAST_FAILED = "last_failed"
+        private const val OFFER_DONE = "restore_offer_done"
     }
 }

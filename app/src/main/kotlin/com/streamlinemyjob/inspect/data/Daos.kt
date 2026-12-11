@@ -2,7 +2,6 @@ package com.streamlinemyjob.inspect.data
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 
@@ -197,16 +196,4 @@ interface InspectionTypeDao {
     @Query("SELECT * FROM inspection_type ORDER BY position, name_key") fun all(): List<InspectionType>
     @Query("SELECT * FROM inspection_type WHERE id = :id") fun get(id: String): InspectionType?
     @Query("UPDATE inspection_type SET hidden = :hidden WHERE id = :id") fun setHidden(id: String, hidden: Boolean): Int
-}
-
-@Dao
-interface FastModeDao {
-    @Query("SELECT * FROM fast_list_step ORDER BY list_id") fun listSteps(): List<FastListStepRow>
-    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putListStep(row: FastListStepRow)
-    @Query("SELECT * FROM fast_value_fit ORDER BY value_id, step") fun fits(): List<FastValueFit>
-    @Insert(onConflict = OnConflictStrategy.IGNORE) fun putFit(fit: FastValueFit)
-    @Query("DELETE FROM fast_value_fit WHERE value_id = :valueId AND step = :step") fun deleteFit(valueId: String, step: String)
-    @Query("SELECT * FROM inspection_step_check WHERE inspection_id = :inspectionId ORDER BY step") fun checks(inspectionId: String): List<InspectionStepCheck>
-    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putCheck(check: InspectionStepCheck)
-    @Query("DELETE FROM inspection_step_check WHERE inspection_id = :inspectionId AND step = :step") fun deleteCheck(inspectionId: String, step: String)
 }

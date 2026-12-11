@@ -82,10 +82,7 @@ class CameraXSource(private val context: Context) : CameraSource {
                 object : ImageCapture.OnImageCapturedCallback() {
                     override fun onCaptureSuccess(image: ImageProxy) {
                         try {
-                            val jpeg = if (image.format == android.graphics.ImageFormat.JPEG && image.planes.size == 1) {
-                                image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.duplicate().get(it) } }
-                            } else null
-                            val shot = Shot(image.toBitmap(), image.imageInfo.rotationDegrees, jpeg)
+                            val shot = Shot(image.toBitmap(), image.imageInfo.rotationDegrees)
                             if (cont.isActive) cont.resume(shot) else shot.bitmap.recycle()
                         } catch (t: Throwable) {
                             if (cont.isActive) cont.resumeWithException(CaptureFailed(t.message ?: "toBitmap failed", t))

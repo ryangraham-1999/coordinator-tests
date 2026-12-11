@@ -173,17 +173,6 @@ object PhotoThumbnails {
 @Composable
 fun CameraScreen(container: AppContainer, findingId: String, done: () -> Unit) {
     val vm: CameraViewModel = viewModel { CameraViewModel(container, findingId) }
-    ScreenFrame(title = "Camera", modifier = Modifier.testTag("camera")) {
-        WithCameraPermission(container, onStart = { vm.refresh() }) { CameraBody(container, vm, done) }
-    }
-}
-
-/**
- * The camera permission step shared by the camera screen and the fast mode Photo step (stage 6 4.5, 5): on open the permission is asked for
- * (C13) and [onStart] runs; refused, `camera-denied` and `camera-open-settings` show and nothing else; allowed, [content] shows.
- */
-@Composable
-fun WithCameraPermission(container: AppContainer, onStart: () -> Unit = {}, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
 
@@ -200,7 +189,7 @@ fun WithCameraPermission(container: AppContainer, onStart: () -> Unit = {}, cont
         if (!granted()) {
             if (container.cameraPermissionOverride == null) request.launch(Manifest.permission.CAMERA) else asked = true
         }
-        onStart()
+        vm.refresh()
     }
     // Coming back from the phone's settings with the permission now given.
     DisposableEffect(owner) {
@@ -211,42 +200,28 @@ fun WithCameraPermission(container: AppContainer, onStart: () -> Unit = {}, cont
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
-    if (!allowed) {
-        if (asked) {
-            Text(Messages.CAMERA_DENIED, modifier = Modifier.padding(vertical = 8.dp).testTag("camera-denied"))
-            Button(
-                onClick = {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-                    )
-                },
-                modifier = Modifier.testTag("camera-open-settings"),
-            ) { Text("Open settings") }
+    ScreenFrame(title = "Camera", modifier = Modifier.testTag("camera")) {
+        if (!allowed) {
+            if (asked) {
+                Text(Messages.CAMERA_DENIED, modifier = Modifier.padding(vertical = 8.dp).testTag("camera-denied"))
+                Button(
+                    onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                        )
+                    },
+                    modifier = Modifier.testTag("camera-open-settings"),
+                ) { Text("Open settings") }
+            }
+        } else {
+            CameraBody(container, vm, done)
         }
-    } else {
-        content()
-    }
-}
-
-/** The live preview with tap to focus and pinch to zoom, shared by the camera screen and the fast mode Photo step (stage 6 4.5, 5). */
-@Composable
-fun CameraPreviewBox(source: CameraSource, onError: (String) -> Unit, modifier: Modifier = Modifier) {
-    val owner = LocalLifecycleOwner.current
-    Box(modifier.fillMaxWidth()) {
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).also { view -> source.bind(owner, view, onError) }
-            },
-            modifier = Modifier.fillMaxSize()
-                .testTag("camera-preview")
-                .pointerInput(source) { detectTapGestures { source.focus(it.x, it.y) } }
-                .pointerInput(source) { detectTransformGestures { _, _, zoom, _ -> if (zoom != 1f) source.zoom(zoom) } },
-        )
     }
 }
 
 @Composable
 private fun CameraBody(container: AppContainer, vm: CameraViewModel, done: () -> Unit) {
+    val owner = LocalLifecycleOwner.current
     val source = remember { container.cameraSource() }
     var flash by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
     DisposableEffect(source) { onDispose { source.release() } }
@@ -256,7 +231,17 @@ private fun CameraBody(container: AppContainer, vm: CameraViewModel, done: () ->
         if (vm.lowSpace) {
             Text(Messages.LOW_SPACE, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 4.dp).testTag("camera-low-space"))
         }
-        CameraPreviewBox(source, onError = { vm.cameraError(it) }, modifier = Modifier.weight(1f))
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(
+                factory = { ctx ->
+                    PreviewView(ctx).also { view -> source.bind(owner, view) { vm.cameraError(it) } }
+                },
+                modifier = Modifier.fillMaxSize()
+                    .testTag("camera-preview")
+                    .pointerInput(source) { detectTapGestures { source.focus(it.x, it.y) } }
+                    .pointerInput(source) { detectTransformGestures { _, _, zoom, _ -> if (zoom != 1f) source.zoom(zoom) } },
+            )
+        }
         ErrorText(vm.error)
         if (vm.saving) Text("Saving...", modifier = Modifier.testTag("camera-saving").padding(vertical = 4.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

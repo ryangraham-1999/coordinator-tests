@@ -73,8 +73,6 @@ sealed interface TapResult {
 
 /** The Repository's own refusal codes (4.12); the input codes are in core's `Codes`. */
 object RepoCodes {
-    /** A fast mode step code that is not INTERIOR, WHEELS or PANELS (version 10). */
-    const val BAD_STEP = "BAD_STEP"
     /** A vehicle note with no text. */
     const val NOTE_EMPTY = "NOTE_EMPTY"
     const val ROLE_MISMATCH = "ROLE_MISMATCH"
@@ -129,6 +127,12 @@ object RepoCodes {
     const val BACKUP_NONE = "BACKUP_NONE"
     const val BACKUP_DAMAGED = "BACKUP_DAMAGED"
     const val BACKUP_TOO_NEW = "BACKUP_TOO_NEW"
+
+    /** The backup copy is a whole database but this version of the app could not open it; the detail says why. */
+    const val BACKUP_WONT_OPEN = "BACKUP_WONT_OPEN"
+
+    /** Turning the backup on: the picked folder already holds a backup (detail: its number of cars, or "unreadable"); nothing was saved. */
+    const val BACKUP_EXISTS = "BACKUP_EXISTS"
 
     /** 4.5, 4.7: the camera did not hand back a shot (the capture failed); nothing is saved. */
     const val CAMERA_CAPTURE = "CAMERA_CAPTURE"
