@@ -2,6 +2,8 @@ package com.streamlinemyjob.inspect.ui
 
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -206,5 +208,42 @@ class FastPartTest {
         compose.activate("part:${areaOfWorldFinding(w)}")
         compose.waitForTag("fast-damage-pending")
         assertFalse(count("warning-dialog") > 0)
+    }
+
+    private fun typeOther(text: String) {
+        compose.activate("part-other")
+        compose.waitForTag("part-other-text")
+        compose.onNodeWithTag("part-other-text").performTextInput(text)
+    }
+
+    @Test
+    fun otherAddsAPartToTheStepsListAndPicksIt() {
+        openPart("other", FastStep.INTERIOR, warn = false) { _, _, i -> if (i == 0) FastStep.INTERIOR else null }
+        val repo = container.repository()
+        val offer = FastMode.areaOffer(FastStep.INTERIOR, repo.fastConfig())
+        val list = offer.buttons.first().list
+        val before = repo.fastConfig().values.count { it.listId == list.id && !it.removed }
+        // Blank is not allowed.
+        compose.activate("part-other")
+        compose.waitForTag("part-other-text")
+        compose.onNodeWithTag("part-other-text").performTextInput("   ")
+        compose.onNodeWithTag("part-other-save").assertIsNotEnabled()
+        compose.activate("part-other-cancel")
+        compose.waitForNoTag("part-other-dialog")
+        // A new part is saved into the list and picked.
+        typeOther("Sun visor")
+        compose.activate("part-other-save")
+        compose.waitForTag("fast-damage-pending")
+        val added = repo.fastConfig().values.first { it.listId == list.id && it.name == "Sun visor" && !it.removed }
+        assertPicked(added.id)
+        assertEquals(before + 1, repo.fastConfig().values.count { it.listId == list.id && !it.removed })
+        // It is a button next time; typing it again in another case picks the same value and adds nothing.
+        compose.activate("nav-back")
+        compose.waitForTag("part:${added.id}")
+        typeOther("SUN  visor")
+        compose.activate("part-other-save")
+        compose.waitForTag("fast-damage-pending")
+        assertPicked(added.id)
+        assertEquals(before + 1, repo.fastConfig().values.count { it.listId == list.id && !it.removed })
     }
 }

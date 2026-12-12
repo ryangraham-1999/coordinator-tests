@@ -42,6 +42,9 @@ import com.streamlinemyjob.inspect.core.FastMode
 import com.streamlinemyjob.inspect.core.FastStep
 import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.PanelsOffer
+import com.streamlinemyjob.inspect.data.Ok
+import com.streamlinemyjob.inspect.data.Refused
+import androidx.compose.material3.OutlinedTextField
 import kotlinx.coroutines.launch
 
 /**
@@ -86,6 +89,31 @@ class FastPartViewModel(private val container: AppContainer, private val inspect
                 pickedValue = valueId
                 sameAreaQuestion = FindingText.sameAreaQuestion(existing.view)
             }
+        }
+    }
+
+    /**
+     * "Other": [typed] becomes a new button in the first switched-on area list of this step (the list the Settings screen edits) and is picked at
+     * once. A name already in that list (any case, spaces ignored) picks that value instead of making a second one; a removed one comes back.
+     */
+    var otherError by mutableStateOf<String?>(null)
+        private set
+
+    fun clearOtherError() { otherError = null }
+
+    fun addOther(typed: String, done: () -> Unit, proceed: (String) -> Unit) {
+        val c = config ?: return
+        val list = FastMode.areaOffer(step, c).buttons.firstOrNull()?.list ?: return
+        viewModelScope.launch {
+            val r = io { container.repository().addValue(list.id, typed) }
+            val id = when (r) {
+                is Ok -> r.value
+                is Refused -> if (r.code == com.streamlinemyjob.inspect.core.Codes.NAME_TAKEN) r.detail else null
+            }
+            if (id == null) { otherError = Messages.forCode((r as Refused).code, r.detail, typed.trim()); return@launch }
+            otherError = null
+            done()
+            pick(id, proceed)
         }
     }
 
@@ -134,6 +162,8 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
     val nav = LocalNav.current
     var asking by remember { mutableStateOf(false) }
     var showBig by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
     val home: () -> Unit = {
         vm.discard {
             if (nav != null && !nav.popBackStack(Routes.HOME, inclusive = false)) nav.navigate(Routes.HOME) { popUpTo(0) }
@@ -197,6 +227,10 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
             } else {
                 val offer = FastMode.areaOffer(step, config)
                 PartButtons(offer.buttons, "part:", true)
+                if (offer.buttons.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight).testTag("part-other")) { Text("Other") }
+                }
                 for (g in offer.switchedOff) {
                     Text(g.heading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp).testTag("fast-switched-off:${g.list.id}"))
                     PartButtons(g.values.map { AreaButton(g.list, it) }, "part-off:", false)
@@ -207,6 +241,28 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
         }
     }
 
+    if (typing) {
+        AlertDialog(
+            onDismissRequest = { typing = false; vm.clearOtherError() },
+            title = { Text("Other part", modifier = Modifier.testTag("part-other-dialog")) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = typed, onValueChange = { typed = it; vm.clearOtherError() }, singleLine = true,
+                        label = { Text("Part not listed") }, modifier = Modifier.fillMaxWidth().testTag("part-other-text"),
+                    )
+                    vm.otherError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("part-other-error")) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { vm.addOther(typed, done = { typing = false; typed = "" }, proceed = picked) },
+                    enabled = typed.isNotBlank(), modifier = Modifier.testTag("part-other-save"),
+                ) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { typing = false; vm.clearOtherError() }, modifier = Modifier.testTag("part-other-cancel")) { Text("Cancel") } },
+        )
+    }
     if (showBig) {
         AlertDialog(
             onDismissRequest = { showBig = false },
