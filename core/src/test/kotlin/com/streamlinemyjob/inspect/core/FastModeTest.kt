@@ -184,3 +184,15 @@ class FastModeTest {
         }
     }
 }
+
+class FastSaveLabelTest {
+    @org.junit.Test
+    fun tryAgainOnlyAfterAPhotoFailedAndNothingIsBeingStored() {
+        for (saving in listOf(false, true)) for (failed in listOf(false, true)) {
+            val label = FastMode.saveLabel(saving, failed)
+            // The 12 Dec bug: the button said "Try again" while photos were still being stored.
+            if (saving) org.junit.Assert.assertEquals("Saving...", label)
+            else org.junit.Assert.assertEquals(if (failed) "Try again" else "Save", label)
+        }
+    }
+}

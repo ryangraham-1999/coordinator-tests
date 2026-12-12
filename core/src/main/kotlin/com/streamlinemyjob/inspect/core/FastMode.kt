@@ -153,6 +153,16 @@ object FastMode {
         return "Step $n of $FINDING_STEP_COUNT: ${FINDING_STEP_NAMES[n - 1]}"
     }
 
+    /**
+     * The Fix screen's Save button text. "Try again" only when a photo has failed and nothing is being stored now: while the finding and its
+     * photos are being stored (also right after the finding row exists) it reads "Saving...", never "Try again" (ryan, 12 Dec 2026).
+     */
+    fun saveLabel(saving: Boolean, photoFailed: Boolean): String = when {
+        saving -> "Saving..."
+        photoFailed -> "Try again"
+        else -> "Save"
+    }
+
     /** The note recorded for a step checked with nothing found, for example "Interior: nothing found". */
     fun nothingFoundText(step: FastStep): String = "${step.label}: nothing found"
 }
