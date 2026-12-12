@@ -133,9 +133,6 @@ object FastMode {
 
     /** The note recorded for a step checked with nothing found, for example "Interior: nothing found". */
     fun nothingFoundText(step: FastStep): String = "${step.label}: nothing found"
-
-    /** The Nothing found button reads "Undo nothing found" once recorded. */
-    fun nothingFoundButtonText(recorded: Boolean): String = if (recorded) "Undo nothing found" else "Nothing found"
 }
 
 /**

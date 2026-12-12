@@ -110,7 +110,7 @@ class FastPhotoViewModel(private val container: AppContainer, val session: Strin
 
 /**
  * The Photo step of fast mode (4.5): today's camera view with a strip of the pending photos, a "Take another" shutter and a Next button that is
- * off until at least one photo is taken. A photo in the strip is deleted by a long press ("Delete this photo?"). Leaving before Save (Back, the
+ * always on: the photo is optional (ryan, 12 Dec 2026). A photo in the strip is deleted by a long press ("Delete this photo?"). Leaving before Save (Back, the
  * phone's Back or the home icon) with photos taken asks "Discard this finding and its photos?" and, on Discard, deletes the pending folder.
  * [next] is what Next does; the following finding steps are built in later steps, so until then the route that hosts this screen gives it nothing to do.
  */
@@ -139,7 +139,7 @@ fun FastPhotoScreen(container: AppContainer, step: FastStep, next: () -> Unit, l
         modifier = Modifier.testTag("fast-photo"),
         onBack = { guarded(back) },
         onHome = { guarded(home) },
-        bottomAction = BottomAction("pending-next", "Next", enabled = vm.items.isNotEmpty(), onClick = next),
+        bottomAction = BottomAction("pending-next", "Next", enabled = true, onClick = next),
     ) {
         Text(FastMode.findingStepText(1), modifier = Modifier.padding(bottom = 4.dp).testTag("fast-step-text"))
         WithCameraPermission(container, onStart = { vm.refresh() }) {
