@@ -115,8 +115,10 @@ class FastPhotoViewModel(private val container: AppContainer, val session: Strin
  * [next] is what Next does; the following finding steps are built in later steps, so until then the route that hosts this screen gives it nothing to do.
  */
 @Composable
-fun FastPhotoScreen(container: AppContainer, step: FastStep, next: () -> Unit, leave: () -> Unit) {
-    val session = rememberSaveable { container.pending.newSession() }
+fun FastPhotoScreen(
+    container: AppContainer, step: FastStep, next: () -> Unit, leave: () -> Unit,
+    session: String = rememberSaveable { container.pending.newSession() },
+) {
     val vm: FastPhotoViewModel = viewModel(key = "fast-photo-$session") { FastPhotoViewModel(container, session) }
     val nav = LocalNav.current
     val source = remember { container.cameraSource() }

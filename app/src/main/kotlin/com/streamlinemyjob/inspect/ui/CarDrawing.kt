@@ -91,6 +91,7 @@ fun CarDrawing(
     selectedRegion: String? = null,
     dot: Dot? = null,
     markers: List<DrawingMarker> = emptyList(),
+    greyedRegions: Set<String> = emptySet(),
     onTap: ((unitsX: Double, unitsY: Double) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -171,10 +172,12 @@ fun CarDrawing(
                     scale(k, k, Offset.Zero)
                 }) {
                     for ((id, path) in paths) {
-                        val strong = id == selectedRegion || id == highlight
-                        drawPath(path, if (id == highlight) aimedFill else if (strong) selectedFill else fill)
+                        // A greyed region (fast mode's Panels step) is drawn faint and never picked out, even under the magnifier.
+                        val grey = id in greyedRegions
+                        val strong = !grey && (id == selectedRegion || id == highlight)
+                        drawPath(path, if (grey) fill.copy(alpha = 0.3f) else if (id == highlight) aimedFill else if (strong) selectedFill else fill)
                         val stroke = (if (strong) 2.dp else 1.dp).toPx() / k
-                        drawPath(path, if (strong) selectedStroke else outline, style = Stroke(width = stroke))
+                        drawPath(path, if (strong) selectedStroke else if (grey) outline.copy(alpha = 0.35f) else outline, style = Stroke(width = stroke))
                     }
                 }
                 withTransform({

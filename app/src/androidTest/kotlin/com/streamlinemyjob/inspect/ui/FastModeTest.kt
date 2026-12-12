@@ -11,6 +11,7 @@ import com.streamlinemyjob.inspect.core.FastMode
 import com.streamlinemyjob.inspect.core.FastStep
 import com.streamlinemyjob.inspect.core.FastTab
 import com.streamlinemyjob.inspect.core.Role
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.click
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.container
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.launchHome
@@ -114,7 +115,7 @@ class FastModeTest {
                 val hasFindings = container.repository().fastStepsOfFindings(w.inspectionId).values.any { it == step }
                 if (step in stepsWithButtons() && !hasFindings) {
                     compose.waitForTag("fast-nothing").assertTextEquals("Nothing found")
-                    compose.click("fast-nothing")
+                    compose.activate("fast-nothing")
                     compose.waitLabelled("${step.label} recorded") { step in container.repository().checkedSteps(w.inspectionId) }
                     compose.waitForTag("fast-nothing-line").assertTextEquals(FastMode.nothingFoundText(step))
                     // There is no undo button: once recorded the button goes, the line stays.
@@ -203,7 +204,7 @@ class FastModeTest {
         if (free == null) return // every step has a finding in this seed; the walk test covers the other cases
         launchHome().use {
             openFast(w, FastTab.entries.first { it.step == free })
-            compose.click("fast-nothing")
+            compose.activate("fast-nothing")
             compose.waitLabelled("recorded") { free in container.repository().checkedSteps(w.inspectionId) }
             compose.waitForTag("fast-nothing-line")
             compose.waitForNoTag("fast-nothing")
@@ -250,7 +251,7 @@ class FastModeTest {
         launchHome().use {
             val step = stepsWithButtons().first()
             openFast(w, FastTab.entries.first { it.step == step })
-            compose.click("fast-add")
+            compose.activate("fast-add")
             waitRoute(Routes.FAST_FINDING)
             compose.waitForTag("fast-photo")
             compose.onNodeWithTag("fast-step-text").assertTextEquals(FastMode.findingStepText(1))

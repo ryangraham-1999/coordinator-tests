@@ -211,10 +211,10 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
         composable(Routes.CAMERA, arguments = listOf(navArgument("findingId") { type = NavType.StringType })) { entry ->
             CameraScreen(container, entry.arguments!!.getString("findingId")!!, done = { nav.popBackStack() })
         }
-        // Stage 6 step b: only the Photo step so far; step d..f add the other finding steps and what Next does.
+        // Stage 6: the finding steps (Photo, Which part?; Damage and Fix follow in the next step).
         composable(Routes.FAST_FINDING, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, navArgument("step") { type = NavType.StringType })) { entry ->
             val step = com.streamlinemyjob.inspect.core.FastStep.fromCode(entry.arguments?.getString("step"))
-            if (step != null) FastPhotoScreen(container, step, next = {}, leave = { nav.popBackStack() })
+            if (step != null) FastFindingScreen(container, entry.arguments!!.getString("inspectionId")!!, step, leave = { nav.popBackStack() })
         }
         composable(Routes.FAST, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, optional("tab"))) { entry ->
             val inspectionId = entry.arguments!!.getString("inspectionId")!!
