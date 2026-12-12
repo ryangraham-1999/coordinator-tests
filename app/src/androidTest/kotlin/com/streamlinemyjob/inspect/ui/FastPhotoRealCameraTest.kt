@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
  * preview and "No available camera can be found. Cams:0" there on 12 Dec 2026, which the fake-camera tests could not see. Each test takes a real
  * shot into the pending folder and checks no camera error is on screen:
  * - the Photo step opened straight away;
- * - the Photo step opened while the app is paused (as behind the permission dialog or the folder picker), then resumed;
+ * - the app sent to the background from the Photo step and brought back;
  * - the Photo step left and opened again at once, so the old screen's clean-up runs while the new screen's camera is starting.
  */
 @RunWith(AndroidJUnit4::class)
@@ -119,12 +119,14 @@ class FastPhotoRealCameraTest {
     }
 
     @Test
-    fun aRealShotIsTakenWhenThePhotoStepOpensWhileTheAppIsPaused() {
-        val w = prepare("paused")
+    fun aRealShotIsTakenAfterTheAppGoesToTheBackgroundAndComesBack() {
+        val w = prepare("background")
         val s = launchHome().also { scenario = it }
-        // Paused but visible, as when the camera permission dialog or the folder picker is in front.
-        s.moveToState(Lifecycle.State.STARTED)
         instrumentation.runOnMainSync { nav().navigate(Routes.fastFinding(w.inspectionId, "INTERIOR")) }
+        compose.waitForTag("pending-shutter")
+        takeOneRealShot()
+        // Out of sight (as when another app is opened) and back: Android takes the camera away, and it must come back.
+        s.moveToState(Lifecycle.State.CREATED)
         Thread.sleep(1500)
         s.moveToState(Lifecycle.State.RESUMED)
         compose.waitForTag("pending-shutter")

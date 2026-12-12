@@ -61,7 +61,8 @@ class FastPendingPhotosTest {
 
     private fun sessions(): List<File> = pendingRoot.listFiles()?.filter { it.isDirectory }.orEmpty()
 
-    private fun files(): List<String> = sessions().flatMap { s -> s.listFiles().orEmpty().map { it.name } }.sorted()
+    // Only finished photos: a `.part` file is one still being written (seen on a test run as `004_180.jpg.part`).
+    private fun files(): List<String> = sessions().flatMap { s -> s.listFiles().orEmpty().map { it.name } }.filter { it.endsWith(".jpg") }.sorted()
 
     /** A fresh app on a generated seed, the fake camera giving [count] generated pictures with turns, and the Photo step open. */
     private fun openPhotoStep(test: String, count: Int, step: String = "INTERIOR"): ScreenWalk.World {
