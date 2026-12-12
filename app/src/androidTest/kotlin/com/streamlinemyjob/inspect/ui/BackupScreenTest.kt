@@ -183,6 +183,8 @@ class BackupScreenTest {
             compose.click("backup-pick")
             compose.waitForTag("backup-exists-dialog")
             compose.click("backup-exists-replace")
+            // "Backup is off" is still on screen until the first copy is saved: wait for the saved line, which shows only once it is on.
+            compose.waitForTag("backup-last")
             compose.waitForTag("backup-state").assertTextContains("Backup is on", substring = true)
         }
         assertEquals("the backup now holds the app's records", 0, carsInTheBackup())

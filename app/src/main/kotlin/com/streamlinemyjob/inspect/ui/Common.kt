@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -91,8 +92,9 @@ fun ScreenFrame(
     // Registered only while there is something to lose, so it is the newest handler then and runs before the navigation host's.
     if (guard?.changed?.invoke() == true) BackHandler(enabled = true) { guarded(back) }
     var menuOpen by remember { mutableStateOf(false) }
+    // imePadding: with the keyboard up the whole frame, bottom action included, sits above it, so Save is never hidden behind the keyboard.
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.imePadding(),
         topBar = { TopAppBar(
                 title = { if (titleContent != null) titleContent() else Text(title) },
                 navigationIcon = {

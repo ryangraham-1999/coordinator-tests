@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -181,5 +182,25 @@ class ScreenFrameTest {
         assertEquals("putting it back is no change", false, t.changed)
         field = "z"; t.markOpened()
         assertEquals("a save re-opens it", false, t.changed)
+    }
+
+    /** With the keyboard up, the bottom action must sit wholly above it (ryan 12 Dec: Save was hidden behind the keyboard). */
+    @Test
+    fun bottomActionStaysAboveTheKeyboard() {
+        show()
+        val keyboardPx = 800
+        compose.runOnIdle {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false)
+            val view = (compose.activity.findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0)
+            val insets = androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, keyboardPx))
+                .setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), true)
+                .build()
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        compose.waitForIdle()
+        val bottom = compose.onNodeWithTag("main-action").fetchSemanticsNode().boundsInRoot.bottom
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        org.junit.Assert.assertTrue("action bottom $bottom must be above keyboard top ${screen - keyboardPx}", bottom <= screen - keyboardPx + 1)
     }
 }
