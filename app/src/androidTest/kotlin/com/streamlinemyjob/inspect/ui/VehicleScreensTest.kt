@@ -344,6 +344,8 @@ class VehicleScreensTest {
             scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
             compose.waitForTag("note-confirm")
             compose.click("note-cancel")
+            // Wait for the question box to be gone before tapping Delete again, or the second tap can land on the closing box.
+            compose.waitForNoTag("note-confirm")
             assertEquals(2, container.repository().notesForVehicle(vehicleId).size)
             scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
             compose.waitForTag("note-confirm")
