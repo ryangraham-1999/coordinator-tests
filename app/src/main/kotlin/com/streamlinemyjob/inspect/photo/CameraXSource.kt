@@ -109,6 +109,8 @@ class CameraXSource(private val context: Context) : CameraSource {
                     camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, previewUse, cap)
                     bound = listOf(previewUse, cap)
                     capture = cap
+                    reopens = 0
+                    watchOpen(p, owner)
                 } catch (t: Throwable) {
                     if (attempt < ATTEMPTS && !released) {
                         // Start CameraX again from scratch: its list of cameras is only read when it starts.
@@ -128,6 +130,46 @@ class CameraXSource(private val context: Context) : CameraSource {
             },
             ContextCompat.getMainExecutor(context),
         )
+    }
+
+    private var reopens = 0
+    private var watched: androidx.camera.core.CameraInfo? = null
+
+    /**
+     * Android refuses to open the camera for an app that is not in front ("Permission Denial: can't use the camera"). If the camera was
+     * asked for just as the app came back from the permission dialog, CameraX gives up after 10 s and waits (PENDING_OPEN) for good: a black
+     * preview and a shutter that never answers (ryan's phone, 12 Dec 2026; reproduced on the test phone). So whenever the camera ends up
+     * waiting or in error while the screen is in front, this source's use cases are unbound and bound again, which asks Android afresh,
+     * up to [REOPENS] times in a row.
+     */
+    private fun watchOpen(p: ProcessCameraProvider, owner: LifecycleOwner) {
+        val info = camera?.cameraInfo ?: return
+        if (watched === info) return
+        watched = info
+        info.cameraState.observe(owner) { state ->
+            if (released) return@observe
+            when {
+                state.type == androidx.camera.core.CameraState.Type.OPEN -> reopens = 0
+                state.type == androidx.camera.core.CameraState.Type.PENDING_OPEN || state.error != null -> {
+                    if (reopens >= REOPENS) return@observe
+                    reopens++
+                    main.postDelayed({ rebind(p, owner) }, RETRY_MS)
+                }
+            }
+        }
+    }
+
+    private fun rebind(p: ProcessCameraProvider, owner: LifecycleOwner) {
+        if (released || bound.isEmpty()) return
+        if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        try {
+            val own = bound.toTypedArray()
+            p.unbind(*own)
+            camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, *own)
+            watchOpen(p, owner)
+        } catch (e: Exception) {
+            // Left as it is; the next state change or a shutter press says what is wrong.
+        }
     }
 
     private fun hasBackCamera(p: ProcessCameraProvider): Boolean = try {
@@ -203,6 +245,9 @@ class CameraXSource(private val context: Context) : CameraSource {
         /** How many times CameraX is started before the error is shown, and the wait between starts. */
         const val ATTEMPTS = 4
         const val RETRY_MS = 500L
+
+        /** How many times in a row a waiting camera is unbound and bound again. */
+        const val REOPENS = 5
 
         /** How long a shot may take before it fails. */
         const val SHOT_TIMEOUT_MS = 10_000L
