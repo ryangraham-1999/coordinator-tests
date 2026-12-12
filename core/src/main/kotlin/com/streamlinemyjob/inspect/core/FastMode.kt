@@ -147,10 +147,30 @@ object FastMode {
             step == null || step in stepsWithFindings || step in stepsChecked
         }
 
+    /**
+     * The tab "Add findings" on the inspection screen opens (4.8): the first step tab with no tick, or Interior when every step is ticked.
+     */
+    fun firstUntickedTab(ticks: Map<FastTab, Boolean>): FastTab =
+        FastTab.entries.firstOrNull { it.step != null && ticks[it] != true } ?: FastTab.INTERIOR
+
+    /** The nothing-found lines the inspection screen shows under the mileage (4.8): one per recorded step, in step order. */
+    fun nothingFoundLines(stepsChecked: Set<FastStep>): List<Pair<FastStep, String>> =
+        FastStep.entries.filter { it in stepsChecked }.map { it to nothingFoundText(it) }
+
     /** "Step n of 4: <name>" for the finding steps n = 1 (Photo) to 4 (Fix). */
     fun findingStepText(n: Int): String {
         require(n in 1..FINDING_STEP_COUNT) { "finding step $n" }
         return "Step $n of $FINDING_STEP_COUNT: ${FINDING_STEP_NAMES[n - 1]}"
+    }
+
+    /**
+     * The Fix screen's Save button text. "Try again" only when a photo has failed and nothing is being stored now: while the finding and its
+     * photos are being stored (also right after the finding row exists) it reads "Saving...", never "Try again" (ryan, 12 Dec 2026).
+     */
+    fun saveLabel(saving: Boolean, photoFailed: Boolean): String = when {
+        saving -> "Saving..."
+        photoFailed -> "Try again"
+        else -> "Save"
     }
 
     /** The note recorded for a step checked with nothing found, for example "Interior: nothing found". */

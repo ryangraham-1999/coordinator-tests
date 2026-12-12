@@ -117,8 +117,12 @@ class FastModeTest {
                     compose.waitForTag("fast-nothing").assertTextEquals("Nothing found")
                     compose.activate("fast-nothing")
                     compose.waitLabelled("${step.label} recorded") { step in container.repository().checkedSteps(w.inspectionId) }
+                    // Nothing found moves straight on: to the next step, or off the screen after the last (like Finish).
+                    val after = FastStep.entries.getOrNull(step.ordinal + 1)
+                    if (after != null) showing(after) else { waitRoute(Routes.INSPECTION); assertTicks(); return@use }
+                    compose.click("fast-tab:${FastTab.entries.first { it.step == step }.name}")
+                    showing(step)
                     compose.waitForTag("fast-nothing-line").assertTextEquals(FastMode.nothingFoundText(step))
-                    // There is no undo button: once recorded the button goes, the line stays.
                     compose.waitForNoTag("fast-nothing")
                 }
                 assertTicks()
@@ -206,8 +210,13 @@ class FastModeTest {
             openFast(w, FastTab.entries.first { it.step == free })
             compose.activate("fast-nothing")
             compose.waitLabelled("recorded") { free in container.repository().checkedSteps(w.inspectionId) }
-            compose.waitForTag("fast-nothing-line")
-            compose.waitForNoTag("fast-nothing")
+            val after = FastStep.entries.getOrNull(free.ordinal + 1)
+            if (after != null) {
+                showing(after)
+                compose.click("fast-tab:${FastTab.entries.first { it.step == free }.name}")
+                showing(free)
+            } else waitRoute(Routes.INSPECTION)
+            if (after != null) { compose.waitForTag("fast-nothing-line"); compose.waitForNoTag("fast-nothing") }
             assertTicks()
         }
     }

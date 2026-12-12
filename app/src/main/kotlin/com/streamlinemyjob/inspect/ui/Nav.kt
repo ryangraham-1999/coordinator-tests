@@ -298,6 +298,7 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 addFinding = { nav.navigate(Routes.finding(inspectionId)) },
                 openFinding = { nav.navigate(Routes.finding(inspectionId, it)) },
                 addFindingAt = { nav.navigate(Routes.findingAt(inspectionId, it)) },
+                openFast = { nav.navigate(Routes.fast(inspectionId, it)) },
             )
         }
         composable(

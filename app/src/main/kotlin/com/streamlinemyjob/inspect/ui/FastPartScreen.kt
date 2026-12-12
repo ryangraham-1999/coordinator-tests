@@ -291,22 +291,18 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
 
 /**
  * The finding's steps, one after another inside the route `fast-finding/{inspectionId}/{step}` (4.5, 4.6). The session of pending photos and where
- * the owner has got to are saved with the screen. Build step f adds Damage and Fix after Which part?; until then a pick shows a placeholder.
+ * the owner has got to are saved with the screen. Which part?, Damage and Fix follow the Photo step; Save on Fix stores the finding and its photos and calls [leave].
  */
 @Composable
 fun FastFindingScreen(container: AppContainer, inspectionId: String, step: FastStep, leave: () -> Unit) {
     val session = rememberSaveable { container.pending.newSession() }
     var stage by rememberSaveable { mutableStateOf(0) }
     var area by rememberSaveable { mutableStateOf<String?>(null) }
+    var damage by rememberSaveable { mutableStateOf<String?>(null) }
     when (stage) {
         0 -> FastPhotoScreen(container, step, next = { stage = 1 }, leave = leave, session = session)
         1 -> FastPartScreen(container, inspectionId, step, session, back = { stage = 0 }, picked = { area = it; stage = 2 })
-        else -> {
-            BackHandler(enabled = true) { stage = 1 }
-            ScreenFrame(title = step.label, modifier = Modifier.testTag("fast-damage-pending"), onBack = { stage = 1 }) {
-                Text(FastMode.findingStepText(3), modifier = Modifier.testTag("fast-step-text"))
-                Text("Picked: ${area ?: ""}. Damage and Fix are built in the next steps.", modifier = Modifier.testTag("fast-picked"))
-            }
-        }
+        2 -> FastDamageScreen(container, inspectionId, step, session, back = { stage = 1 }, picked = { damage = it; stage = 3 })
+        else -> FastFixScreen(container, inspectionId, step, session, area ?: "", damage, back = { stage = 2 }, saved = leave)
     }
 }

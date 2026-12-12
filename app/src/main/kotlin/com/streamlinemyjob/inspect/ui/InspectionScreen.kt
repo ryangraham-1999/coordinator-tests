@@ -31,6 +31,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.core.Dates
+import com.streamlinemyjob.inspect.core.FastMode
+import com.streamlinemyjob.inspect.core.FastStep
+import com.streamlinemyjob.inspect.core.FastTab
 import com.streamlinemyjob.inspect.core.FindingText
 import com.streamlinemyjob.inspect.core.Mileage
 import com.streamlinemyjob.inspect.core.DeleteText
@@ -58,6 +61,14 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
     /** Photos per finding, for the findings that have any (4.7, C9). */
     var photoCounts by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
+    /** The steps recorded as checked with nothing found, and the steps with a finding (fast mode, stage 6 design 4.8). */
+    var stepsChecked by mutableStateOf<Set<FastStep>>(emptySet())
+        private set
+    var stepsWithFindings by mutableStateOf<Set<FastStep>>(emptySet())
+        private set
+
+    /** The tab "Add findings" opens: the first step with no tick (4.8). */
+    val firstUnticked: FastTab get() = FastMode.firstUntickedTab(FastMode.tabTicks(stepsWithFindings, stepsChecked))
     var confirmingDelete by mutableStateOf(false)
         private set
 
@@ -76,7 +87,7 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
      * A tap on the overview drawing at ([unitsX], [unitsY]) drawing units (4.28): a part linked to an offered area starts
      * a new finding with that dot and area ([startFinding]); any other tap shows what it did and starts nothing.
      */
-    fun tapDrawing(unitsX: Double, unitsY: Double, startFinding: (Dot) -> Unit) {
+    fun tapDrawing(unitsX: Double, unitsY: Double, startFinding: (Dot) -> Unit, openFast: (FastTab) -> Unit = {}) {
         val drawing = container.drawing
         val fx = unitsX / drawing.width
         val fy = unitsY / drawing.height
@@ -89,7 +100,13 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
             when (tap) {
                 is TapResult.Picked -> {
                     status = DrawingStatus.None
-                    startFinding(Dot(fx, fy))
+                    if (container.classicAddFinding) {
+                        startFinding(Dot(fx, fy))
+                    } else {
+                        // 4.8: fast mode opens on the step the part's list is on; a part on no step does nothing, and no dot is placed.
+                        val step = io { container.repository().fastStepOfValue(tap.valueId) }
+                        FastTab.entries.firstOrNull { it.step == step }?.let { if (step != null) openFast(it) }
+                    }
                 }
                 is TapResult.NotLinked -> status = DrawingStatus.NotLinked(DrawingTexts.NOT_LINKED_INSPECTION)
                 is TapResult.Removed -> status = DrawingStatus.Removed(DrawingTexts.removedInspection(label ?: ""))
@@ -106,6 +123,12 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
                 Triple(i, i?.let { repository.vehicle(it.vehicleId)?.regDisplay } ?: "", repository.resolvedFindingsForInspection(inspectionId)) to
                     repository.photoCountsForInspection(inspectionId)
             }
+            val (checked, withFindings) = io {
+                val repository = container.repository()
+                repository.checkedSteps(inspectionId) to repository.fastStepsOfFindings(inspectionId).values.filterNotNull().toSet()
+            }
+            stepsChecked = checked
+            stepsWithFindings = withFindings
             typeName = io { container.repository().inspectionTypeName(loaded.first.first?.typeId) }
             inspection = loaded.first.first
             reg = loaded.first.second
@@ -146,6 +169,7 @@ fun InspectionScreen(
     addFinding: () -> Unit,
     openFinding: (findingId: String) -> Unit,
     addFindingAt: (Dot) -> Unit,
+    openFast: (FastTab) -> Unit = {},
 ) {
     val vm: InspectionViewModel = viewModel { InspectionViewModel(container, inspectionId) }
     LaunchedEffect(Unit) { vm.load() }
@@ -155,14 +179,21 @@ fun InspectionScreen(
         titleContent = { Plate(vm.reg) },
         actions = { IconAction(AppIcons.Edit, "Edit", { inspection?.let { edit(it.vehicleId) } }, Modifier.testTag("inspection-edit")) },
         menu = listOf(MenuItem("inspection-delete", "Delete", destructive = true, onClick = vm::askDelete)),
-        bottomAction = BottomAction("finding-add", "Add finding", onClick = addFinding),
+        bottomAction = if (container.classicAddFinding) {
+            BottomAction("finding-add", "Add finding", onClick = addFinding)
+        } else {
+            BottomAction("finding-add", "Add findings", onClick = { openFast(vm.firstUnticked) })
+        },
     ) {
         ErrorText(vm.error)
         if (inspection != null) {
             Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
             Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyLarge)
+            FastMode.nothingFoundLines(vm.stepsChecked).forEach { (step, text) ->
+                Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("nothing-found:${step.code}"))
+            }
             vm.typeName?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("inspection-type")) }
-            if (vm.findings.isEmpty()) Text("No findings yet. Tap the car or Add finding.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp).testTag("findings-empty"))
+            if (vm.findings.isEmpty()) Text(if (container.classicAddFinding) "No findings yet. Tap the car or Add finding." else "No findings yet. Tap the car or Add findings.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp).testTag("findings-empty"))
             LazyColumn(Modifier.fillMaxWidth()) {
                 item(key = "overview") {
                     val markers = vm.findings.mapIndexedNotNull { index, resolved ->
@@ -174,7 +205,7 @@ fun InspectionScreen(
                         }
                     }
                     Column {
-                        CarDrawing(container.drawing, markers = markers, onTap = { x, y -> vm.tapDrawing(x, y, addFindingAt) })
+                        CarDrawing(container.drawing, markers = markers, onTap = { x, y -> vm.tapDrawing(x, y, addFindingAt, openFast) })
                         DrawingStatusLine(vm.status)
                     }
                 }

@@ -63,6 +63,12 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
      */
     @Volatile var launchScreenMs: Long = com.streamlinemyjob.inspect.ui.LAUNCH_MS
 
+    /**
+     * Test seam only (never set in the app): the inspection screen adds a finding the classic way (the editor, with a dot from a tap) instead
+     * of opening fast mode (stage 6 design 4.8), so the finding editor's add path stays tested. Fast mode's own tests leave it false.
+     */
+    @Volatile var classicAddFinding: Boolean = false
+
     /** The mode last given to Android's UI mode manager, so it is told again only when it changes. */
     private var nightModeApplied: com.streamlinemyjob.inspect.core.ThemeMode? = null
 

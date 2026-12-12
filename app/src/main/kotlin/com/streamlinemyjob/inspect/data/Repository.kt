@@ -343,6 +343,13 @@ class Repository(
         }
     }
 
+    /** The step the area list of [valueId] is on (stage 6 design 4.8: a tap on a car part), or null when the value is unknown or its list is on no step. */
+    fun fastStepOfValue(valueId: String): FastStep? {
+        val config = fastConfig()
+        val listId = config.values.firstOrNull { it.id == valueId }?.listId ?: return null
+        return FastMode.stepOfList(listId, config)
+    }
+
     /** The steps of an inspection recorded as checked with nothing found. */
     fun checkedSteps(inspectionId: String): Set<FastStep> =
         fast.checks(inspectionId).mapNotNull { FastStep.fromCode(it.step) }.toSet()

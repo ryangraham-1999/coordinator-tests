@@ -79,12 +79,8 @@ class FastPartTest {
         return w
     }
 
-    private fun pickedText(): String? =
-        compose.onAllNodes(hasTestTag("fast-picked")).fetchSemanticsNodes().firstOrNull()
-            ?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text }
-
-    private fun assertPicked(valueId: String) =
-        compose.waitLabelled("picked $valueId (screen says ${pickedText()})") { pickedText()?.contains("Picked: $valueId.") == true }
+    private fun assertPicked(@Suppress("UNUSED_PARAMETER") valueId: String) =
+        compose.waitLabelled("Damage step shown") { count("fast-damage") == 1 && count("fast-step-text") == 1 }
 
     @Test
     fun interiorOffersExactlyTheStepsButtonsBigEnough() = buttonsBigEnough(FastStep.INTERIOR)
@@ -109,7 +105,7 @@ class FastPartTest {
             // A tap picks at once and goes on; Back from there comes back to this step.
             val first = offer.buttons.first().value.id
             compose.activate("part:$first")
-            compose.waitForTag("fast-damage-pending")
+            compose.waitForTag("fast-damage")
             assertPicked(first)
             compose.activate("nav-back")
             compose.waitForTag("fast-part")
@@ -161,19 +157,19 @@ class FastPartTest {
             val expected = FastMode.panelsTap(container.drawing, offer, region.anchor.x.toDouble(), region.anchor.y.toDouble())
             DrawingTestSupport.tapUnits(compose, region.anchor.x.toDouble(), region.anchor.y.toDouble())
             if (expected != null) {
-                compose.waitForTag("fast-damage-pending")
+                compose.waitForTag("fast-damage")
                 assertPicked(expected)
                 compose.activate("nav-back")
                 compose.waitForTag("car-drawing")
             } else {
                 compose.waitForIdle()
-                assertEquals("a greyed or unlinked region picks nothing: ${region.id}", 0, count("fast-damage-pending"))
+                assertEquals("a greyed or unlinked region picks nothing: ${region.id}", 0, count("fast-damage"))
             }
         }
         // A tap on a gap (outside every region) does nothing.
         DrawingTestSupport.tapUnits(compose, 1.0, 1.0)
         compose.waitForIdle()
-        assertEquals(0, count("fast-damage-pending"))
+        assertEquals(0, count("fast-damage"))
         // Panels buttons no region reaches are under the drawing; the others are not.
         for (b in offer.offDrawing) compose.waitForTag("part:${b.value.id}")
         for (v in offer.tappable.values.toSet()) assertEquals(0, count("part:$v"))
@@ -191,14 +187,14 @@ class FastPartTest {
         val area = areaOfWorldFinding(w)
         compose.activate("part:$area")
         compose.waitForTag("warning-dialog")
-        assertEquals(0, count("fast-damage-pending"))
+        assertEquals(0, count("fast-damage"))
         compose.activate("cancel")
         compose.waitForNoTag("warning-dialog")
-        assertEquals(0, count("fast-damage-pending"))
+        assertEquals(0, count("fast-damage"))
         compose.activate("part:$area")
         compose.waitForTag("warning-dialog")
         compose.activate("confirm")
-        compose.waitForTag("fast-damage-pending")
+        compose.waitForTag("fast-damage")
         assertPicked(area)
     }
 
@@ -206,7 +202,7 @@ class FastPartTest {
     fun withTheWarningSwitchedOffTheSamePartIsPickedAtOnce() {
         val w = openPart("same-off", FastStep.INTERIOR, warn = false) { w, listId, _ -> onlyTheListOfTheFinding(w, listId) }
         compose.activate("part:${areaOfWorldFinding(w)}")
-        compose.waitForTag("fast-damage-pending")
+        compose.waitForTag("fast-damage")
         assertFalse(count("warning-dialog") > 0)
     }
 

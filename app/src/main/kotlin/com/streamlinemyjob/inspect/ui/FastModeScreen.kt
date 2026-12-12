@@ -103,11 +103,12 @@ class FastModeViewModel(private val container: AppContainer, private val inspect
     val stepsWithFindings: Set<FastStep> get() = stepOf.values.filterNotNull().toSet()
 
     /** The Nothing found button: records the note. It only shows while the note is not there; saving a finding on the step takes the note off. */
-    fun toggleChecked(step: FastStep) {
+    fun toggleChecked(step: FastStep, then: () -> Unit = {}) {
         val record = true
         viewModelScope.launch {
             io { container.repository().setStepChecked(inspectionId, step.code, record) }
             load()
+            then()
         }
     }
 
@@ -192,7 +193,7 @@ fun FastModeScreen(
                     ) { Text("Add finding") }
                     if (mine.isEmpty() && !recorded) {
                         OutlinedButton(
-                            onClick = { vm.toggleChecked(step) },
+                            onClick = { vm.toggleChecked(step) { if (nextStep != null) stepName = nextStep.code else leave() } },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("fast-nothing"),
                         ) { Text("Nothing found") }
                     }
