@@ -94,7 +94,7 @@ fun ScreenFrame(
     var menuOpen by remember { mutableStateOf(false) }
     // imePadding: with the keyboard up the whole frame, bottom action included, sits above it, so Save is never hidden behind the keyboard.
     Scaffold(
-        modifier = modifier.imePadding(),
+        modifier = modifier,
         topBar = { TopAppBar(
                 title = { if (titleContent != null) titleContent() else Text(title) },
                 navigationIcon = {
