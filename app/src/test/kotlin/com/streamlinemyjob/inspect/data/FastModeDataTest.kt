@@ -3,6 +3,7 @@ package com.streamlinemyjob.inspect.data
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.streamlinemyjob.inspect.core.ActionChoice
 import com.streamlinemyjob.inspect.core.FastMode
 import com.streamlinemyjob.inspect.core.FastModeSeed
 import com.streamlinemyjob.inspect.core.FastStep
@@ -177,6 +178,21 @@ class FastModeDataTest {
             assertEquals(setOf(FastStep.PANELS), t.repo.checkedSteps(i))
             t.repo.deleteVehicle(car)
             assertEquals(0, t.raw.query("SELECT COUNT(*) FROM inspection_step_check").use { it.moveToFirst(); it.getInt(0) })
+        }
+    }
+
+    @Test
+    fun savingAFindingOnAStepTakesItsNothingFoundNoteOff() {
+        TestDb(ConfirmedSeed.text).use { t ->
+            val i = idOf(t.repo.addInspection(idOf(t.repo.addVehicle("AB12 CDE")), "01/12/2026", "100"))
+            val config = t.repo.fastConfig()
+            val area = config.values.first { v -> !v.removed && FastMode.stepOfList(v.listId, config) != null }
+            val step = FastMode.stepOfList(area.listId, config)!!
+            val other = FastStep.entries.first { it != step }
+            t.repo.setStepChecked(i, step.code, true)
+            t.repo.setStepChecked(i, other.code, true)
+            assertTrue(t.repo.addFinding(i, area.id, null, ActionChoice.NotChosen, null, true) is Ok)
+            assertEquals(setOf(other), t.repo.checkedSteps(i))
         }
     }
 

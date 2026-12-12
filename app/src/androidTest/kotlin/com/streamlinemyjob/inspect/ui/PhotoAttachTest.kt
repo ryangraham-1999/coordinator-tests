@@ -357,7 +357,20 @@ class PhotoAttachTest {
                 }
             }
             assertEquals("no text right of the old end before", 0, oldWhiteRight)
-            assertTrue("the damage is written right of the old end ($newWhiteRight white pixels)", newWhiteRight > 0)
+            // A long area name can fill the label to the padding: then not even `…` fits after it and the damage is not shown (the
+            // damage is cut first, design S4.8b). Seen at device seed 16#33e9305c11f68ff6: a 40-character generated area name left 3 px.
+            val pad = com.streamlinemyjob.inspect.core.Photos.stampPadding(band)
+            val font = before.stampFontPx ?: error("the stamp's font size is kept")
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = android.graphics.Typeface.SANS_SERIF
+                textSize = font.toFloat()
+            }
+            val shown = com.streamlinemyjob.inspect.core.Photos.cutToFit(com.streamlinemyjob.inspect.core.Photos.SEP + damage.name, (img.width - pad - end).toFloat()) { paint.measureText(it) }
+            if (shown.isEmpty()) {
+                assertEquals("no room after the area name: nothing is added", 0, newWhiteRight)
+            } else {
+                assertTrue("the damage is written right of the old end ($newWhiteRight white pixels)", newWhiteRight > 0)
+            }
             val mad = diffLeft.toDouble() / nLeft
             assertTrue("the old part of the label is unchanged (differs by $mad)", mad < 6)
             // S4.8c: the damage type changed later: only the damage section is drawn again, with the new one.
