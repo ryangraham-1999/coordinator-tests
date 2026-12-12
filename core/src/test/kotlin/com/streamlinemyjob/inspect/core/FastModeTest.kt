@@ -132,8 +132,6 @@ class FastModeTest {
         assertEquals("Step 3 of 4: Damage", FastMode.findingStepText(3))
         assertEquals("Step 4 of 4: Fix", FastMode.findingStepText(4))
         assertEquals("Interior: nothing found", FastMode.nothingFoundText(FastStep.INTERIOR))
-        assertEquals("Undo nothing found", FastMode.nothingFoundButtonText(true))
-        assertEquals("Nothing found", FastMode.nothingFoundButtonText(false))
         assertEquals(FastStep.WHEELS, FastStep.fromCode("WHEELS"))
         assertEquals(null, FastStep.fromCode("MILEAGE"))
         assertEquals(null, FastStep.fromCode(null))

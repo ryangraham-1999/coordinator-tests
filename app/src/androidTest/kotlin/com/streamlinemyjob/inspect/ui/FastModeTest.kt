@@ -28,8 +28,7 @@ import org.junit.runner.RunWith
 
 /**
  * S6.6 (designs/stage-6-fast-mode.md 4.1, 4.4, 4.8 (form), build step d): the fast mode screen and its navigation. The tests walk all the tabs in
- * order and by jumping, check Back and Finish land on the inspection screen, the tab ticks, the findings under their step, Nothing found and its
- * undo, the Mileage tab and the new-inspection Save. The area lists are put on steps through the repository, round robin, so the walk does not
+ * order and by jumping, check Back and Finish land on the inspection screen, the tab ticks, the findings under their step, Nothing found (no undo button), the Mileage tab and the new-inspection Save. The area lists are put on steps through the repository, round robin, so the walk does not
  * depend on which lists a generated seed made.
  */
 @RunWith(AndroidJUnit4::class)
@@ -118,7 +117,8 @@ class FastModeTest {
                     compose.click("fast-nothing")
                     compose.waitLabelled("${step.label} recorded") { step in container.repository().checkedSteps(w.inspectionId) }
                     compose.waitForTag("fast-nothing-line").assertTextEquals(FastMode.nothingFoundText(step))
-                    compose.onNodeWithTag("fast-nothing").assertTextEquals("Undo nothing found")
+                    // There is no undo button: once recorded the button goes, the line stays.
+                    compose.waitForNoTag("fast-nothing")
                 }
                 assertTicks()
                 val next = FastStep.entries.getOrNull(step.ordinal + 1)
@@ -194,7 +194,7 @@ class FastModeTest {
     }
 
     @Test
-    fun nothingFoundCanBeUndoneAndATickFollowsIt() {
+    fun nothingFoundHasNoUndoButtonAndATickFollowsIt() {
         val w = setUp("undo")
         currentInspection = w.inspectionId
         val free = FastStep.entries.firstOrNull { s ->
@@ -205,11 +205,8 @@ class FastModeTest {
             openFast(w, FastTab.entries.first { it.step == free })
             compose.click("fast-nothing")
             compose.waitLabelled("recorded") { free in container.repository().checkedSteps(w.inspectionId) }
-            assertTicks()
-            compose.click("fast-nothing")
-            compose.waitLabelled("undone") { free !in container.repository().checkedSteps(w.inspectionId) }
-            compose.waitForNoTag("fast-nothing-line")
-            compose.onNodeWithTag("fast-nothing").assertTextEquals("Nothing found")
+            compose.waitForTag("fast-nothing-line")
+            compose.waitForNoTag("fast-nothing")
             assertTicks()
         }
     }

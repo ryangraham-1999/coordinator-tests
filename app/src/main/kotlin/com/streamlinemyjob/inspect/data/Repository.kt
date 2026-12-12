@@ -386,6 +386,7 @@ class Repository(
                     dot?.x, dot?.y, dot?.let { drawing().id },
                 ),
             )
+            clearNothingFound(inspectionId, areaValueId)
             Ok(id)
         }
     }
@@ -412,8 +413,17 @@ class Repository(
                     dotX = dot?.x, dotY = dot?.y, dotDrawing = dot?.let { d -> if (old.sameDot(d)) old.dotDrawing else drawing().id },
                 ),
             )
+            clearNothingFound(old.inspectionId, areaValueId)
             Ok(id)
         }
+    }
+
+    /** A finding whose area is on a fast mode step takes that step's "nothing found" note off the inspection (no note, nothing to do). */
+    private fun clearNothingFound(inspectionId: String, areaValueId: String) {
+        val config = fastConfig()
+        val listId = config.values.firstOrNull { it.id == areaValueId }?.listId ?: return
+        val step = FastMode.stepOfList(listId, config) ?: return
+        fast.deleteCheck(inspectionId, step.code)
     }
 
     private inline fun checkFinding(
