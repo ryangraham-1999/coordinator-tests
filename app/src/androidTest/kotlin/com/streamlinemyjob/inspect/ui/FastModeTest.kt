@@ -235,9 +235,11 @@ class FastModeTest {
             compose.click("fast-tab:MILEAGE")
             waitRoute(Routes.INSPECTION_FORM)
             compose.click("save")
-            // A generated seed may make the saved mileage lower than an earlier reading, which asks first: confirm it.
-            compose.waitLabelled("fast mode or the lower-reading question (now ${route()})") { route() == Routes.FAST || count("warning-dialog") > 0 }
-            if (count("warning-dialog") > 0) compose.click("confirm")
+            // Some seeds' worlds make Save ask a warning first (seen 12 Dec 2026 on one seed); Save there carries on as the owner would.
+            compose.waitLabelled("save to finish or warn") {
+                route() == Routes.FAST || compose.onAllNodes(hasTestTag("warning-dialog")).fetchSemanticsNodes().isNotEmpty()
+            }
+            if (compose.onAllNodes(hasTestTag("warning-dialog")).fetchSemanticsNodes().isNotEmpty()) compose.click("confirm")
             waitRoute(Routes.FAST)
             showing(FastStep.WHEELS)
         }

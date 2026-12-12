@@ -61,7 +61,8 @@ class FastPendingPhotosTest {
 
     private fun sessions(): List<File> = pendingRoot.listFiles()?.filter { it.isDirectory }.orEmpty()
 
-    private fun files(): List<String> = sessions().flatMap { s -> s.listFiles().orEmpty().map { it.name } }.sorted()
+    // Only finished photos: a `.part` file is one still being written (seen on a test run as `004_180.jpg.part`).
+    private fun files(): List<String> = sessions().flatMap { s -> s.listFiles().orEmpty().map { it.name } }.filter { it.endsWith(".jpg") }.sorted()
 
     /** A fresh app on a generated seed, the fake camera giving [count] generated pictures with turns, and the Photo step open. */
     private fun openPhotoStep(test: String, count: Int, step: String = "INTERIOR"): ScreenWalk.World {
@@ -87,7 +88,8 @@ class FastPendingPhotosTest {
     fun takeDeleteAndKeepNothingElsewhere() {
         val w = openPhotoStep("take", 5)
         val photosBefore = container.repository().photoCount(w.findingId)
-        compose.onNodeWithTag("pending-next").assertIsNotEnabled()
+        // The photo is optional (ryan, 12 Dec 2026): Next is on with no photos.
+        compose.onNodeWithTag("pending-next").assertIsEnabled()
         for (n in 1..3) take(n)
         compose.onNodeWithTag("pending-next").assertIsEnabled()
         // In the order taken, each with the rotation the camera gave.
@@ -109,7 +111,7 @@ class FastPendingPhotosTest {
         compose.activate("pending-shutter")
         compose.waitLabelled("3 pending photos") { files().size == 3 }
         assertEquals(listOf("001_0.jpg", "003_270.jpg", "004_180.jpg"), files())
-        // Deleting every photo switches Next off again.
+        // Deleting every photo leaves Next on.
         for (name in listOf(1, 3, 4)) {
             compose.onNodeWithTag("pending-thumb:$name").performTouchInput { longClick() }
             compose.waitForTag("pending-delete-confirm")
@@ -117,7 +119,7 @@ class FastPendingPhotosTest {
             compose.waitForNoTag("pending-delete-dialog")
         }
         compose.waitLabelled("no pending photos") { files().isEmpty() }
-        compose.onNodeWithTag("pending-next").assertIsNotEnabled()
+        compose.onNodeWithTag("pending-next").assertIsEnabled()
     }
 
     @Test
