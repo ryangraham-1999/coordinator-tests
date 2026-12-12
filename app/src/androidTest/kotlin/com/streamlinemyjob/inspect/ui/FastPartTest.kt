@@ -53,6 +53,12 @@ class FastPartTest {
         val w = ScreenWalk.prepare(context, random)
         val repo = container.repository()
         repo.setWarnSameArea(warn)
+        // A generated seed may have a single live area list; the tests that switch one list off need a second one with a value.
+        var made = 0
+        while (repo.fastConfig().lists.count { it.role == Role.AREA && !it.removed } < 2) {
+            val list = (repo.addList(Role.AREA, "Extra list ${made++}") as com.streamlinemyjob.inspect.data.Ok).value
+            repo.addValue(list, "Extra part")
+        }
         repo.fastConfig().lists.filter { it.role == Role.AREA && !it.removed }.sortedBy { it.position }.forEachIndexed { i, l ->
             repo.setFastListStep(l.id, place(w, l.id, i)?.code)
             repo.setFastListOn(l.id, i !in off)
