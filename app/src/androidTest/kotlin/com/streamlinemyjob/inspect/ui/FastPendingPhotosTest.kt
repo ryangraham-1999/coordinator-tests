@@ -87,7 +87,8 @@ class FastPendingPhotosTest {
     fun takeDeleteAndKeepNothingElsewhere() {
         val w = openPhotoStep("take", 5)
         val photosBefore = container.repository().photoCount(w.findingId)
-        compose.onNodeWithTag("pending-next").assertIsNotEnabled()
+        // The photo is optional (ryan, 12 Dec 2026): Next is on with no photos.
+        compose.onNodeWithTag("pending-next").assertIsEnabled()
         for (n in 1..3) take(n)
         compose.onNodeWithTag("pending-next").assertIsEnabled()
         // In the order taken, each with the rotation the camera gave.
@@ -109,7 +110,7 @@ class FastPendingPhotosTest {
         compose.activate("pending-shutter")
         compose.waitLabelled("3 pending photos") { files().size == 3 }
         assertEquals(listOf("001_0.jpg", "003_270.jpg", "004_180.jpg"), files())
-        // Deleting every photo switches Next off again.
+        // Deleting every photo leaves Next on.
         for (name in listOf(1, 3, 4)) {
             compose.onNodeWithTag("pending-thumb:$name").performTouchInput { longClick() }
             compose.waitForTag("pending-delete-confirm")
@@ -117,7 +118,7 @@ class FastPendingPhotosTest {
             compose.waitForNoTag("pending-delete-dialog")
         }
         compose.waitLabelled("no pending photos") { files().isEmpty() }
-        compose.onNodeWithTag("pending-next").assertIsNotEnabled()
+        compose.onNodeWithTag("pending-next").assertIsEnabled()
     }
 
     @Test

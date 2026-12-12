@@ -10,12 +10,15 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.streamlinemyjob.inspect.core.Photos
 import kotlin.coroutines.resume
@@ -34,14 +37,52 @@ class CameraXSource(private val context: Context) : CameraSource {
     private var preview: PreviewView? = null
     private var flashMode = ImageCapture.FLASH_MODE_OFF
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var bound: List<UseCase> = emptyList()
+    private var released = false
+
+    /**
+     * Binds once [owner] is resumed (the screen is really in front, not still behind the permission dialog or the folder picker), then starts
+     * CameraX. If CameraX comes up seeing no back camera, or the bind is refused, it is shut down and started again, up to [ATTEMPTS] times
+     * [RETRY_MS] apart, before [onError] is told; a CameraX that started while the phone listed no cameras otherwise stays that way until the
+     * app is killed (ryan's phone, 12 Dec 2026: "No available camera can be found. Cams:0" on the fast mode Photo step).
+     */
     override fun bind(owner: LifecycleOwner, previewView: PreviewView, onError: (String) -> Unit) {
         preview = previewView
+        released = false
+        whenResumed(owner) { start(owner, previewView, onError, 1) }
+    }
+
+    private fun whenResumed(owner: LifecycleOwner, go: () -> Unit) {
+        val lifecycle = owner.lifecycle
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            go()
+            return
+        }
+        lifecycle.addObserver(object : LifecycleEventObserver {
+            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    lifecycle.removeObserver(this)
+                    if (!released) go()
+                } else if (event == Lifecycle.Event.ON_DESTROY) {
+                    lifecycle.removeObserver(this)
+                }
+            }
+        })
+    }
+
+    private fun start(owner: LifecycleOwner, previewView: PreviewView, onError: (String) -> Unit, attempt: Int) {
+        if (released) return
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener(
             {
+                if (released) return@addListener
+                if (owner.lifecycle.currentState == Lifecycle.State.DESTROYED) return@addListener
+                var p: ProcessCameraProvider? = null
                 try {
-                    val p = future.get()
+                    p = future.get()
                     provider = p
+                    check(hasBackCamera(p)) { "No back camera found (CameraX sees ${p.availableCameraInfos.size} cameras)" }
                     val previewUse = Preview.Builder()
                         .setResolutionSelector(
                             ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO)).build(),
@@ -65,13 +106,33 @@ class CameraXSource(private val context: Context) : CameraSource {
                         .build()
                     p.unbindAll()
                     camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, previewUse, cap)
+                    bound = listOf(previewUse, cap)
                     capture = cap
                 } catch (t: Throwable) {
-                    onError(t.message ?: t.javaClass.simpleName)
+                    if (attempt < ATTEMPTS && !released) {
+                        // Start CameraX again from scratch: its list of cameras is only read when it starts.
+                        val restart = { main.postDelayed({ start(owner, previewView, onError, attempt + 1) }, RETRY_MS) }
+                        if (p != null) {
+                            provider = null
+                            @Suppress("VisibleForTests")
+                            val shut = p.shutdownAsync()
+                            shut.addListener({ restart() }, ContextCompat.getMainExecutor(context))
+                        } else {
+                            restart()
+                        }
+                    } else {
+                        onError(t.message ?: t.javaClass.simpleName)
+                    }
                 }
             },
             ContextCompat.getMainExecutor(context),
         )
+    }
+
+    private fun hasBackCamera(p: ProcessCameraProvider): Boolean = try {
+        p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+    } catch (e: Exception) {
+        false
     }
 
     override suspend fun takeShot(): Shot {
@@ -120,9 +181,20 @@ class CameraXSource(private val context: Context) : CameraSource {
         c.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
     }
 
+    /** Unbinds only this source's own preview and shutter, so a screen that is going away never stops the camera of the screen replacing it. */
     override fun release() {
-        provider?.unbindAll()
+        released = true
+        main.removeCallbacksAndMessages(null)
+        val own = bound.toTypedArray()
+        if (own.isNotEmpty()) provider?.unbind(*own)
+        bound = emptyList()
         camera = null
         capture = null
+    }
+
+    companion object {
+        /** How many times CameraX is started before the error is shown, and the wait between starts. */
+        const val ATTEMPTS = 4
+        const val RETRY_MS = 500L
     }
 }
