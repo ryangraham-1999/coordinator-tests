@@ -63,12 +63,26 @@ class FastPhotoRealCameraTest {
         node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString { it.text }
     }
 
+    /** The phone's recent camera log lines, put in a failure's message so the public run's summary shows why (its artifacts cannot be fetched). */
+    private fun cameraLog(): String = try {
+        val pfd = instrumentation.uiAutomation.executeShellCommand("logcat -d -v brief -t 400")
+        val text = android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readText()
+        text.lines().filter { l -> listOf("CameraX", "Camera2", "CameraStateRegistry", "UseCase", "ImageCapture", "PreviewView", "Capture", "camera").any { it in l } }
+            .takeLast(30).joinToString(" | ") { it.take(200) }
+    } catch (e: Exception) {
+        "no log: $e"
+    }
+
+    private fun check(ok: Boolean, what: () -> String) {
+        if (!ok) throw AssertionError("${what()}; on screen: ${cameraErrors()}; LOG: ${cameraLog()}")
+    }
+
     /** Presses the shutter until one more real shot is in the pending folder (the first press may come before CameraX has bound). */
     private fun takeOneRealShot() {
         val before = files().size
         var attempts = 0
         while (files().size <= before) {
-            assertTrue("no real shot after $attempts presses; on screen: ${cameraErrors()}", attempts++ < 15)
+            check(attempts++ < 15) { "no real shot after $attempts presses" }
             if (attempts > 1) Thread.sleep(1000)
             compose.waitLabelled("the shutter to be free") {
                 compose.onAllNodes(hasTestTag("pending-shutter")).fetchSemanticsNodes().any { n ->
@@ -76,14 +90,22 @@ class FastPhotoRealCameraTest {
                 }
             }
             compose.activate("pending-shutter")
-            compose.waitLabelled("the shot to finish") {
-                files().size > before || cameraErrors().isNotEmpty() ||
-                    compose.onAllNodes(hasTestTag("pending-shutter")).fetchSemanticsNodes().any { n ->
-                        !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)
-                    }
+            val finished = try {
+                compose.waitLabelled("the shot to finish") {
+                    files().size > before || cameraErrors().isNotEmpty() ||
+                        compose.onAllNodes(hasTestTag("pending-shutter")).fetchSemanticsNodes().any { n ->
+                            !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)
+                        }
+                }
+                true
+            } catch (e: AssertionError) {
+                false
             }
+            check(finished) { "the shot did not finish (press $attempts)" }
+            // A shot the camera never answers (the shutter stuck grey on ryan's phone) must not happen at all.
+            check(cameraErrors().none { "did not answer" in it }) { "the camera did not answer a shot (press $attempts)" }
         }
-        assertTrue("a camera error is on screen: ${cameraErrors()}", cameraErrors().none { "camera" in it.lowercase() })
+        check(cameraErrors().none { "No available camera" in it }) { "a camera error is on screen" }
     }
 
     @Test

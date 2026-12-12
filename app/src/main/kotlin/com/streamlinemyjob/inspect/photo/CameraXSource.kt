@@ -24,6 +24,7 @@ import com.streamlinemyjob.inspect.core.Photos
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The phone's back camera through CameraX (designs/stage-2-camera.md 4.7): `Preview` and `ImageCapture`, 4:3, asked for
@@ -137,6 +138,12 @@ class CameraXSource(private val context: Context) : CameraSource {
 
     override suspend fun takeShot(): Shot {
         val cap = capture ?: throw CaptureFailed("The camera is not ready")
+        // A shot the camera never answers would leave the shutter greyed for good (ryan's phone, 12 Dec 2026); after
+        // [SHOT_TIMEOUT_MS] it fails with a message instead, and the shutter can be pressed again.
+        return withTimeoutOrNull(SHOT_TIMEOUT_MS) { shot(cap) } ?: throw CaptureFailed("The camera did not answer. Press Take photo again")
+    }
+
+    private suspend fun shot(cap: ImageCapture): Shot {
         return suspendCancellableCoroutine { cont ->
             cap.takePicture(
                 ContextCompat.getMainExecutor(context),
@@ -196,5 +203,8 @@ class CameraXSource(private val context: Context) : CameraSource {
         /** How many times CameraX is started before the error is shown, and the wait between starts. */
         const val ATTEMPTS = 4
         const val RETRY_MS = 500L
+
+        /** How long a shot may take before it fails. */
+        const val SHOT_TIMEOUT_MS = 10_000L
     }
 }
