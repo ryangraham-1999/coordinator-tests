@@ -352,7 +352,7 @@ class VehicleScreensTest {
             for (ms in listOf(0L, 150L, 400L, 800L)) {
                 if (ms > 0) Thread.sleep(ms)
                 val input = compose.onAllNodes(hasTestTag("vehicle-note-input")).fetchSemanticsNodes().singleOrNull()
-                val focused = input?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+                val focused = input?.config?.let { c -> if (androidx.compose.ui.semantics.SemanticsProperties.Focused in c) c[androidx.compose.ui.semantics.SemanticsProperties.Focused] else null }
                 val del = compose.onAllNodes(hasTestTag("vehicle-note-delete:${notes[1].id}")).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
                 diag.append(" [+${ms}ms inputFocused=$focused inputBounds=${input?.boundsInRoot} delete=$del]")
             }
