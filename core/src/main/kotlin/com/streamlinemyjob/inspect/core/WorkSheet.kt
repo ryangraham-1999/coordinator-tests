@@ -1,0 +1,140 @@
+package com.streamlinemyjob.inspect.core
+
+import java.security.MessageDigest
+import java.util.Locale
+
+/** Where a damage type goes on the work sheet (designs/stage-7-work-sheet-export.md 4.3). No entry = body work. */
+enum class DamageGroup { POWERPOLISH, TOUCH_IN }
+
+/** What an area list does on the work sheet (4.3). No entry = by damage type. */
+enum class AreaRole { ALLOYS, OFF }
+
+/** The alloy finish of a car, set once per car (4.3, 4.8a). */
+enum class AlloyFinish(val text: String) { DC("DC"), SIL("Sil") }
+
+/**
+ * One finding of the car's newest inspection, as plain values (4.5). Ids come from the owner's lists and are
+ * only looked up in [WorkSheet.Rules]; no name or id is fixed in the code.
+ *
+ * [damageName] is null while the damage is not picked. [noAction] is "No action" chosen on purpose (left off the
+ * sheet); a finding with no fix and no [noAction] is "Action not chosen yet" and still goes on. [fixPeople] are the
+ * names of the default people of the finding's fix (none when there is no fix or the fix has no default person).
+ */
+data class SheetFinding(
+    val areaListId: String,
+    val partName: String,
+    val damageId: String?,
+    val damageName: String?,
+    val noAction: Boolean,
+    val fixPeople: List<String>,
+)
+
+/** One car with the findings of its newest inspection (empty when it has none). */
+data class SheetCar(
+    val regKey: String,
+    val alloyFinish: AlloyFinish?,
+    val photoLink: String?,
+    val findings: List<SheetFinding>,
+)
+
+/** One built row: [cells] has exactly one entry per column of [WorkSheet.COLUMNS]; "" is an empty cell. */
+data class SheetRow(val regKey: String, val cells: List<String>, val alloyFinishMissing: Boolean) {
+    /** SHA-256 of the cells joined by U+001F (4.5). */
+    val hash: String get() = WorkSheet.hash(cells)
+    val photoLink: String? get() = cells[WorkSheet.PHOTO_LINK_INDEX].ifEmpty { null }
+}
+
+/** The work sheet's column list and the rules that build one car's row (designs/stage-7-work-sheet-export.md 4.2, 4.5). */
+object WorkSheet {
+    /** What fills a column. */
+    enum class Source { REG, VALET, POWERPOLISH, TOUCH_IN, BODY_WORK_PEOPLE, BODY_WORK, EMPTY, ALLOYS, PHOTO_LINK }
+
+    data class Column(val heading: String, val source: Source)
+
+    /** The one place the heading text and order live (4.2). */
+    val COLUMNS: List<Column> = listOf(
+        Column("REG", Source.REG),
+        Column("WORK REQUIRED FROM", Source.VALET),
+        Column("Powerpolish", Source.POWERPOLISH),
+        Column("Touch In", Source.TOUCH_IN),
+        Column("WORK REQUIRED FROM", Source.BODY_WORK_PEOPLE),
+        Column("BODY WORK REQ.", Source.BODY_WORK),
+        Column("BW SENT", Source.EMPTY),
+        Column("BW COMP.", Source.EMPTY),
+        Column("ALLOYS REQ.", Source.ALLOYS),
+        Column("ALLOYS SENT.", Source.EMPTY),
+        Column("ALLOYS Expected", Source.EMPTY),
+        Column("ALLOYS COMP.", Source.EMPTY),
+        Column("Photo Link", Source.PHOTO_LINK),
+    )
+
+    val PHOTO_LINK_INDEX: Int = COLUMNS.indexOfFirst { it.source == Source.PHOTO_LINK }
+
+    const val VALET = "Valet"
+    const val SEPARATOR = ", "
+    const val HASH_SEPARATOR = '\u001F'
+
+    /** The owner's settings the row builder reads (Settings > Work sheet export). */
+    data class Rules(
+        val damageGroups: Map<String, DamageGroup>,
+        val areaRoles: Map<String, AreaRole>,
+    )
+
+    /** `<part> <damage>`, the damage in lower case; just the part when no damage is picked (4.5). */
+    fun findingText(f: SheetFinding): String =
+        if (f.damageName.isNullOrEmpty()) f.partName else f.partName + " " + f.damageName.lowercase(Locale.ROOT)
+
+    private fun distinct(list: List<String>) = LinkedHashSet(list).toList()
+
+    fun buildRow(car: SheetCar, rules: Rules): SheetRow {
+        val powerpolish = ArrayList<String>()
+        val touchIn = ArrayList<String>()
+        val bodyWork = ArrayList<String>()
+        val people = ArrayList<String>()
+        val alloys = ArrayList<String>()
+        for (f in car.findings) {
+            if (f.noAction) continue // choice 10
+            when (rules.areaRoles[f.areaListId]) {
+                AreaRole.OFF -> continue // rule 0
+                AreaRole.ALLOYS -> {
+                    val finish = car.alloyFinish
+                    alloys += if (finish == null) f.partName else finish.text + " - " + f.partName
+                    continue
+                }
+                null -> Unit
+            }
+            when (f.damageId?.let { rules.damageGroups[it] }) {
+                DamageGroup.POWERPOLISH -> powerpolish += findingText(f)
+                DamageGroup.TOUCH_IN -> touchIn += findingText(f)
+                null -> {
+                    bodyWork += findingText(f)
+                    people += f.fixPeople
+                }
+            }
+        }
+        val cells = COLUMNS.map { c ->
+            when (c.source) {
+                Source.REG -> car.regKey
+                Source.VALET -> if (powerpolish.isNotEmpty() || touchIn.isNotEmpty()) VALET else ""
+                Source.POWERPOLISH -> powerpolish.joinToString(SEPARATOR)
+                Source.TOUCH_IN -> touchIn.joinToString(SEPARATOR)
+                Source.BODY_WORK_PEOPLE -> distinct(people).joinToString(SEPARATOR)
+                Source.BODY_WORK -> bodyWork.joinToString(SEPARATOR)
+                Source.ALLOYS -> distinct(alloys).joinToString(SEPARATOR)
+                Source.PHOTO_LINK -> car.photoLink ?: ""
+                Source.EMPTY -> ""
+            }
+        }
+        val missing = car.alloyFinish == null && alloys.isNotEmpty()
+        return SheetRow(car.regKey, cells, missing)
+    }
+
+    /** Rows for the ticked cars, sorted A to Z by reg key, ignoring case (the key already has no spaces). */
+    fun buildRows(cars: List<SheetCar>, rules: Rules): List<SheetRow> =
+        cars.map { buildRow(it, rules) }.sortedBy { it.regKey.uppercase(Locale.ROOT) }
+
+    fun hash(cells: List<String>): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(cells.joinToString(HASH_SEPARATOR.toString()).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+}

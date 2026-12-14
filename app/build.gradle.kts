@@ -202,6 +202,7 @@ dependencies {
     testImplementation(project(":testdata"))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.poi.ooxml)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.serialization.json)

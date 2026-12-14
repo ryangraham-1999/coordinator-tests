@@ -1,0 +1,169 @@
+package com.streamlinemyjob.inspect.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+/** Work sheet rows (designs/stage-7-work-sheet-export.md 4.2, 4.5, 6): a random check against a second, simpler computation, and worked examples 1-3. */
+class WorkSheetTest {
+    private val rnd: Random = TestRandom.forTest(WorkSheetTest::class.java.name)
+
+    // ---- worked examples (ids and names are made up here; the code must not know them) ----
+    private val alloys = "list-alloys"
+    private val panels = "list-panels"
+    private val interior = "list-interior"
+    private val rules = WorkSheet.Rules(
+        damageGroups = mapOf("d-scuff" to DamageGroup.POWERPOLISH, "d-chip" to DamageGroup.TOUCH_IN),
+        areaRoles = mapOf(alloys to AreaRole.ALLOYS, interior to AreaRole.OFF),
+    )
+
+    private fun f(list: String, part: String, damageId: String?, damage: String?, people: List<String> = emptyList(), noAction: Boolean = false) =
+        SheetFinding(list, part, damageId, damage, noAction, people)
+
+    private val example1Findings = listOf(
+        f(panels, "Bonnet", "d-scuff", "Scuff", listOf("Sam Smart")),
+        f(panels, "PS mirror", "d-chip", "Chip"),
+        f(panels, "DSF door", "d-scratch", "Scratch", listOf("Sam Smart")),
+        f(panels, "PSF wing", "d-dent", "Dent", listOf("Bodyshop Ltd")),
+        f(alloys, "DSF", "d-kerb", "Kerbed", listOf("Alloy Co")),
+        f(alloys, "PSR", "d-kerb", "Kerbed", listOf("Alloy Co")),
+        f(panels, "Windscreen", "d-crack", "Crack", noAction = true),
+    )
+
+    private fun cells(vararg e: Pair<Int, String>): List<String> =
+        MutableList(WorkSheet.COLUMNS.size) { "" }.also { l -> e.forEach { (i, v) -> l[i] = v } }
+
+    @Test
+    fun theColumnsAreThePhotosThirteenInOrder() {
+        assertEquals(
+            listOf(
+                "REG", "WORK REQUIRED FROM", "Powerpolish", "Touch In", "WORK REQUIRED FROM", "BODY WORK REQ.", "BW SENT",
+                "BW COMP.", "ALLOYS REQ.", "ALLOYS SENT.", "ALLOYS Expected", "ALLOYS COMP.", "Photo Link",
+            ),
+            WorkSheet.COLUMNS.map { it.heading },
+        )
+    }
+
+    @Test
+    fun workedExample1() {
+        val car = SheetCar("AB12CDE", AlloyFinish.DC, "https://example.org/folder", example1Findings)
+        val row = WorkSheet.buildRow(car, rules)
+        assertEquals(
+            cells(
+                0 to "AB12CDE", 1 to "Valet", 2 to "Bonnet scuff", 3 to "PS mirror chip",
+                4 to "Sam Smart, Bodyshop Ltd", 5 to "DSF door scratch, PSF wing dent", 8 to "DC - DSF, DC - PSR",
+                12 to "https://example.org/folder",
+            ),
+            row.cells,
+        )
+        assertFalse(row.alloyFinishMissing)
+    }
+
+    @Test
+    fun workedExample2() {
+        val row = WorkSheet.buildRow(SheetCar("XY99ZZZ", null, null, emptyList()), rules)
+        assertEquals(cells(0 to "XY99ZZZ"), row.cells)
+        assertFalse(row.alloyFinishMissing)
+    }
+
+    @Test
+    fun workedExample3_aNewBodyFindingChangesTheHash_aNoteDoesNot() {
+        val car = SheetCar("AB12CDE", AlloyFinish.DC, null, example1Findings)
+        val before = WorkSheet.buildRow(car, rules)
+        val added = car.copy(findings = example1Findings + f(panels, "Rear bumper", "d-dent", "Dent", listOf("PDR Pete")))
+        val after = WorkSheet.buildRow(added, rules)
+        assertEquals("DSF door scratch, PSF wing dent, Rear bumper dent", after.cells[5])
+        assertNotEquals(before.hash, after.hash)
+        // a vehicle note is not part of the input at all, so the same input gives the same hash
+        assertEquals(before.hash, WorkSheet.buildRow(car.copy(), rules).hash)
+    }
+
+    @Test
+    fun noFinishSetFlagsTheCarAndWritesJustTheParts() {
+        val car = SheetCar("K1", null, null, listOf(f(alloys, "DSF", null, null), f(alloys, "DSF", null, null), f(alloys, "PSR", null, null)))
+        val row = WorkSheet.buildRow(car, rules)
+        assertEquals("DSF, PSR", row.cells[8])
+        assertTrue(row.alloyFinishMissing)
+    }
+
+    @Test
+    fun noActionIsLeftOffButNotChosenStaysOn() {
+        val car = SheetCar("K2", null, null, listOf(f(panels, "Boot", "d-dent", "Dent", noAction = true), f(panels, "Roof", "d-dent", "Dent")))
+        val row = WorkSheet.buildRow(car, rules)
+        assertEquals("Roof dent", row.cells[5])
+        assertEquals("", row.cells[4])
+    }
+
+    @Test
+    fun theSortIgnoresCase() {
+        val cars = listOf("b2", "A9", "a10", "B1").map { SheetCar(it, null, null, emptyList()) }
+        assertEquals(listOf("a10", "A9", "B1", "b2"), WorkSheet.buildRows(cars, rules).map { it.regKey })
+    }
+
+    @Test
+    fun theHashIsSha256OfTheCellsJoinedByUnitSeparator() {
+        val c = listOf("a", "", "b")
+        val expected = java.security.MessageDigest.getInstance("SHA-256").digest("a\u001F\u001Fb".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(expected, WorkSheet.hash(c))
+    }
+
+    // ---- random check against a second computation ----
+    private val letters = "abcXYZ éüñ ,\"'\n;-/&<>"
+    private fun word() = String(CharArray(1 + rnd.nextInt(8)) { letters[rnd.nextInt(letters.length)] }).ifBlank { "w" }
+
+    @Test
+    fun randomCarsMatchASecondSimplerComputation() {
+        repeat(300) {
+            val lists = List(1 + rnd.nextInt(5)) { "L$it" }
+            val damages = List(1 + rnd.nextInt(6)) { "D$it" }
+            val r = WorkSheet.Rules(
+                damages.mapNotNull { d -> when (rnd.nextInt(3)) { 0 -> d to DamageGroup.POWERPOLISH; 1 -> d to DamageGroup.TOUCH_IN; else -> null } }.toMap(),
+                lists.mapNotNull { l -> when (rnd.nextInt(3)) { 0 -> l to AreaRole.ALLOYS; 1 -> l to AreaRole.OFF; else -> null } }.toMap(),
+            )
+            val finish = listOf(null, AlloyFinish.DC, AlloyFinish.SIL)[rnd.nextInt(3)]
+            val link = if (rnd.nextBoolean()) "https://x.example/" + word().filter { it.isLetter() } else null
+            val findings = List(rnd.nextInt(12)) {
+                val d = if (rnd.nextInt(5) == 0) null else damages[rnd.nextInt(damages.size)]
+                SheetFinding(
+                    lists[rnd.nextInt(lists.size)], word(), d, d?.let { word() }, rnd.nextInt(6) == 0,
+                    List(rnd.nextInt(3)) { word() },
+                )
+            }
+            val car = SheetCar(word().uppercase().filter { it.isLetterOrDigit() }.ifEmpty { "R" }, finish, link, findings)
+            val row = WorkSheet.buildRow(car, r)
+
+            // second computation: filter, then take each column's findings one column at a time
+            val live = findings.filter { !it.noAction && r.areaRoles[it.areaListId] != AreaRole.OFF }
+            val isAlloy = { x: SheetFinding -> r.areaRoles[x.areaListId] == AreaRole.ALLOYS }
+            val grp = { x: SheetFinding -> if (isAlloy(x)) null else x.damageId?.let { r.damageGroups[it] } }
+            fun text(x: SheetFinding) = x.partName + (x.damageName?.let { " " + it.lowercase() } ?: "")
+            val pp = live.filter { !isAlloy(it) && grp(it) == DamageGroup.POWERPOLISH }.map(::text)
+            val ti = live.filter { !isAlloy(it) && grp(it) == DamageGroup.TOUCH_IN }.map(::text)
+            val body = live.filter { !isAlloy(it) && grp(it) == null }
+            val al = live.filter(isAlloy).map { (finish?.let { f -> f.text + " - " } ?: "") + it.partName }.distinct()
+            val expected = listOf(
+                car.regKey, if (pp.isNotEmpty() || ti.isNotEmpty()) "Valet" else "", pp.joinToString(", "), ti.joinToString(", "),
+                body.flatMap { it.fixPeople }.distinct().joinToString(", "), body.joinToString(", ") { text(it) },
+                "", "", al.joinToString(", "), "", "", "", link ?: "",
+            )
+            assertEquals("seed ${TestRandom.runSeed}", expected, row.cells)
+            assertEquals(WorkSheet.COLUMNS.size, row.cells.size)
+            assertEquals(finish == null && al.isNotEmpty(), row.alloyFinishMissing)
+        }
+    }
+
+    @Test
+    fun renamingOrAddingListsAndDamagesChangesNothingInTheCode() {
+        // the same finding goes to a different column purely because the rules changed
+        val x = f("any-list", "Roof", "any-damage", "Hail")
+        val car = SheetCar("R1", null, null, listOf(x))
+        assertEquals("Roof hail", WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), emptyMap())).cells[5])
+        assertEquals("Roof hail", WorkSheet.buildRow(car, WorkSheet.Rules(mapOf("any-damage" to DamageGroup.TOUCH_IN), emptyMap())).cells[3])
+        assertEquals("Roof", WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), mapOf("any-list" to AreaRole.ALLOYS))).cells[8])
+        assertEquals(cells(0 to "R1"), WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), mapOf("any-list" to AreaRole.OFF))).cells)
+    }
+}
