@@ -82,6 +82,17 @@ class FastPartTest {
     private fun assertPicked(@Suppress("UNUSED_PARAMETER") valueId: String) =
         compose.waitLabelled("Damage step shown") { count("fast-damage") == 1 && count("fast-step-text") == 1 }
 
+    /** Temporary check (this test branch only): at the failing seed, the first Interior button already has a finding on the inspection. */
+    @Test
+    fun diagnoseFirstInteriorButtonAlreadyHasAFinding() {
+        val step = FastStep.INTERIOR
+        val w = openPart("buttons-${step.code}", step) { _, _, i -> if (i % 2 == 0) step else FastStep.entries.first { it != step } }
+        val first = FastMode.areaOffer(step, container.repository().fastConfig()).buttons.first().value.id
+        assertTrue("the first button $first has no finding yet", container.repository().sameAreaFinding(w.inspectionId, first) != null)
+        compose.activate("part:$first")
+        compose.waitForTag("warning-dialog")
+    }
+
     @Test
     fun interiorOffersExactlyTheStepsButtonsBigEnough() = buttonsBigEnough(FastStep.INTERIOR)
 
