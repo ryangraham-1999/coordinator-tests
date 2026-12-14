@@ -50,8 +50,12 @@ import java.util.Random
  */
 @RunWith(AndroidJUnit4::class)
 class VehicleScreensTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     private fun rnd(test: String): Random = random("${VehicleScreensTest::class.qualifiedName}.$test")
 
@@ -347,8 +351,33 @@ class VehicleScreensTest {
             // Wait for the question box to be gone before tapping Delete again, or the second tap can land on the closing box.
             compose.waitForNoTag("note-confirm")
             assertEquals(2, container.repository().notesForVehicle(vehicleId).size)
-            scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
-            compose.waitForTag("note-confirm")
+            scrollToTag("vehicle-note-delete:${notes[1].id}")
+            val diag = StringBuilder()
+            fun windows(label: String) {
+                androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    val vs = android.view.inspector.WindowInspector.getGlobalWindowViews()
+                    diag.append(" [$label t=${System.currentTimeMillis() % 100000}: ").append(vs.joinToString { "${it.javaClass.simpleName}(focus=${it.hasWindowFocus()},att=${it.isAttachedToWindow},shown=${it.isShown})" }).append("]")
+                }
+            }
+            windows("before")
+            val b = compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").fetchSemanticsNode().boundsInRoot
+            diag.append(" bounds=$b")
+            compose.click("vehicle-note-delete:${notes[1].id}")
+            windows("after-click")
+            try {
+                compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("note-confirm")).fetchSemanticsNodes().isNotEmpty() }
+            } catch (e: Throwable) {
+                windows("after-5s")
+                val b2 = compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").fetchSemanticsNode().boundsInRoot
+                diag.append(" bounds2=$b2")
+                compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").performClick()
+                val second = try { compose.waitUntil(3_000) { compose.onAllNodes(hasTestTag("note-confirm")).fetchSemanticsNodes().isNotEmpty() }; "opened" } catch (e2: Throwable) { "not opened" }
+                diag.append(" retap=$second")
+                compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                val third = try { compose.waitUntil(3_000) { compose.onAllNodes(hasTestTag("note-confirm")).fetchSemanticsNodes().isNotEmpty() }; "opened" } catch (e3: Throwable) { "not opened" }
+                diag.append(" semantics-click=$third")
+                throw AssertionError("DIAG note delete second tap: $diag")
+            }
             compose.click("note-confirm")
             compose.waitForNoTag("vehicle-note:${notes[1].id}")
             assertEquals(listOf("Second note"), container.repository().notesForVehicle(vehicleId).map { it.text })

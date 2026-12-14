@@ -44,8 +44,12 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class FastPendingPhotosTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
