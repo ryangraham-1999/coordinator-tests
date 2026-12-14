@@ -199,12 +199,14 @@ class PhoneBookTest {
 
             // Searching by any part of a name or company name finds the person on the screen.
             val everyone = repo().people()
+            // Take a piece of one word (3 to 8 letters), so a name with spaces or short parts still gives a search.
             fun slice(s: String): String? {
-                val cps = s.codePoints().toArray()
-                if (cps.size < 4) return null
+                val words = s.trim().split(Regex("\\s+")).filter { w -> w.codePointCount(0, w.length) >= 3 }
+                if (words.isEmpty()) return null
+                val cps = words[random.nextInt(words.size)].codePoints().toArray()
                 val len = 3 + random.nextInt(minOf(cps.size - 2, 6))
                 val start = random.nextInt(cps.size - len + 1)
-                return String(cps, start, len).trim().takeIf { it.length >= 3 && ' ' !in it }
+                return String(cps, start, len).takeIf { it.isNotBlank() }
             }
             var searches = 0
             for (p in everyone) {
