@@ -90,7 +90,9 @@ class FastPartTest {
 
     private fun buttonsBigEnough(step: FastStep) {
         run {
-            openPart("buttons-${step.code}", step) { _, _, i -> if (i % 2 == 0) step else FastStep.entries.first { it != step } }
+            // The same-area warning is off here: the sample inspection may already have a finding on the first button, and then the tap
+            // rightly asks "Add another?" instead of going on (the warning has its own tests below). It made this test fail on some seeds.
+            openPart("buttons-${step.code}", step, warn = false) { _, _, i -> if (i % 2 == 0) step else FastStep.entries.first { it != step } }
             val config = container.repository().fastConfig()
             val offer = FastMode.areaOffer(step, config)
             assertTrue("a step with buttons", offer.buttons.isNotEmpty())
