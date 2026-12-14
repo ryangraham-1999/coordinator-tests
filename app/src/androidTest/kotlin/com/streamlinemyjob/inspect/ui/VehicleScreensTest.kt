@@ -343,11 +343,16 @@ class VehicleScreensTest {
             assertEquals(listOf("First note"), container.repository().editsOfVehicleNote(edited.id).map { it.text })
             scrollToTag("vehicle-note-time:${edited.id}")
             compose.onNodeWithTag("vehicle-note-time:${edited.id}").assert(hasText("Updated ", substring = true))
-            scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
+            scrollToTag("vehicle-note-delete:${notes[1].id}")
+            val deleteAt = compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").fetchSemanticsNode().boundsInRoot
+            compose.click("vehicle-note-delete:${notes[1].id}")
             compose.waitForTag("note-confirm")
             compose.click("note-cancel")
             // Wait for the question box to be gone before tapping Delete again, or the second tap can land on the closing box.
             compose.waitForNoTag("note-confirm")
+            // Cancel leaves the list where it was: the focus does not go back to the "Add a note" box and scroll up to it (it used to move ~200 px).
+            compose.waitForIdle(); Thread.sleep(500); compose.waitForIdle()
+            assertEquals("Delete stays under the finger after Cancel", deleteAt, compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").fetchSemanticsNode().boundsInRoot)
             assertEquals(2, container.repository().notesForVehicle(vehicleId).size)
             scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
             compose.waitForTag("note-confirm")

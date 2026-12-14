@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -180,6 +181,9 @@ fun VehicleScreen(
 ) {
     val vm: VehicleViewModel = viewModel { VehicleViewModel(container, vehicleId) }
     LaunchedEffect(Unit) { vm.load() }
+    // A note's Edit and Delete take the focus off the "Add a note" box first: otherwise, when their box closes, the focus comes back to that box and
+    // the list scrolls up to it (about 200 px), moving the notes away from under the finger (ryan, 14 Dec 2026).
+    val focusManager = LocalFocusManager.current
     val reg = vm.vehicle?.regDisplay ?: ""
     ScreenFrame(
         title = reg,
@@ -225,8 +229,8 @@ fun VehicleScreen(
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("vehicle-note:${note.id}")) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(noteStampText(note), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("vehicle-note-time:${note.id}"))
-                        TextButton(onClick = { vm.startEdit(note) }, modifier = Modifier.testTag("vehicle-note-edit:${note.id}")) { Text("Edit") }
-                        TextButton(onClick = { vm.noteToDelete = note }, modifier = Modifier.testTag("vehicle-note-delete:${note.id}")) { Text("Delete") }
+                        TextButton(onClick = { focusManager.clearFocus(); vm.startEdit(note) }, modifier = Modifier.testTag("vehicle-note-edit:${note.id}")) { Text("Edit") }
+                        TextButton(onClick = { focusManager.clearFocus(); vm.noteToDelete = note }, modifier = Modifier.testTag("vehicle-note-delete:${note.id}")) { Text("Delete") }
                     }
                     Text(note.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("vehicle-note-text:${note.id}"))
                 }
