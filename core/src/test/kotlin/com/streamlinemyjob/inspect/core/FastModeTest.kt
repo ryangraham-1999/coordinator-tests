@@ -127,6 +127,18 @@ class FastModeTest {
     }
 
     @Test
+    fun addFindingsOpensTheFirstStepWithNoTickAndTheLinesFollowStepOrder() {
+        repeat(200) {
+            val findings = FastStep.entries.filter { rnd.nextBoolean() }.toSet()
+            val checked = FastStep.entries.filter { rnd.nextBoolean() }.toSet()
+            val ticks = FastMode.tabTicks(findings, checked)
+            val want = FastStep.entries.firstOrNull { it !in findings && it !in checked }
+            assertEquals(want?.let { s -> FastTab.entries.first { it.step == s } } ?: FastTab.INTERIOR, FastMode.firstUntickedTab(ticks))
+            assertEquals(FastStep.entries.filter { it in checked }.map { it.label + ": nothing found" }, FastMode.nothingFoundLines(checked).map { it.second })
+        }
+    }
+
+    @Test
     fun textsAndCodes() {
         assertEquals("Step 2 of 4: Which part?", FastMode.findingStepText(2))
         assertEquals("Step 3 of 4: Damage", FastMode.findingStepText(3))
@@ -181,6 +193,18 @@ class FastModeTest {
             assertTrue(offer.tappable.values.all { it in buttons })
             // A button is under the drawing exactly when no tappable region reaches it.
             assertEquals(buttons.filter { it !in offer.tappable.values }, offer.offDrawing.map { it.value.id })
+        }
+    }
+}
+
+class FastSaveLabelTest {
+    @org.junit.Test
+    fun tryAgainOnlyAfterAPhotoFailedAndNothingIsBeingStored() {
+        for (saving in listOf(false, true)) for (failed in listOf(false, true)) {
+            val label = FastMode.saveLabel(saving, failed)
+            // The 12 Dec bug: the button said "Try again" while photos were still being stored.
+            if (saving) org.junit.Assert.assertEquals("Saving...", label)
+            else org.junit.Assert.assertEquals(if (failed) "Try again" else "Save", label)
         }
     }
 }

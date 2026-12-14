@@ -68,6 +68,8 @@ object ScreenTestSupport {
 
     /** Launches the app and stops on the home menu (4.10). */
     fun launchHome(): ActivityScenario<MainActivity> {
+        // The classic way to add a finding from the inspection screen stays on for every test (stage 6 design 4.8); fast mode's tests turn it off.
+        container.classicAddFinding = true
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         homeNav()
         return scenario
