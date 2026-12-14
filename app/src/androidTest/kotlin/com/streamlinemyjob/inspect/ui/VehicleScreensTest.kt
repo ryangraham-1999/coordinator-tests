@@ -348,12 +348,21 @@ class VehicleScreensTest {
             compose.click("note-cancel")
             // Wait for the question box to be gone before tapping Delete again, or the second tap can land on the closing box.
             compose.waitForNoTag("note-confirm")
+            val diag = StringBuilder()
+            for (ms in listOf(0L, 150L, 400L, 800L)) {
+                if (ms > 0) Thread.sleep(ms)
+                val input = compose.onAllNodes(hasTestTag("vehicle-note-input")).fetchSemanticsNodes().singleOrNull()
+                val focused = input?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+                val del = compose.onAllNodes(hasTestTag("vehicle-note-delete:${notes[1].id}")).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+                diag.append(" [+${ms}ms inputFocused=$focused inputBounds=${input?.boundsInRoot} delete=$del]")
+            }
             assertEquals(2, container.repository().notesForVehicle(vehicleId).size)
             scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
             compose.waitForTag("note-confirm")
             compose.click("note-confirm")
             compose.waitForNoTag("vehicle-note:${notes[1].id}")
             assertEquals(listOf("Second note"), container.repository().notesForVehicle(vehicleId).map { it.text })
+            throw AssertionError("DIAG-OK passed;$diag")
         }
     }
 }
