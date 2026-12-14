@@ -112,9 +112,19 @@ object ScreenTestSupport {
             val tags = onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }, useUnmergedTree = true)
                 .fetchSemanticsNodes()
                 .mapNotNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) }
-                .distinct().joinToString(",").take(700)
+                .distinct().let(::shortTags).take(700)
             throw AssertionError("timed out waiting for $label; tags on screen: $tags")
         }
+    }
+
+    /**
+     * The tags as one line, with a run of "name:id" tags shown once as "name:*(n)". A screen with dozens of part buttons used to fill the
+     * 700 characters with them, so a dialog's tag after them was cut off and a failure could not say what was in the way.
+     */
+    fun shortTags(tags: List<String>): String {
+        val groups = LinkedHashMap<String, MutableList<String>>()
+        for (t in tags) groups.getOrPut(if (':' in t) t.substringBefore(':') + ":" else t) { mutableListOf() }.add(t)
+        return groups.map { (key, list) -> if (list.size > 2 && key.endsWith(":")) "$key*(${list.size})" else list.joinToString(",") }.joinToString(",")
     }
 
     fun ComposeTestRule.waitForTag(tag: String): SemanticsNodeInteraction {
