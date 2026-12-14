@@ -152,7 +152,7 @@ object ScreenTestSupport {
             waitForIdle()
             val range = onNodeWithTag(listTag).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
             val max = range?.maxValue?.invoke() ?: Float.NaN
-            val showing = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+            val showing = isOnScreen(tag)
             val now = System.currentTimeMillis()
             if (!showing || max != lastMax || stableSince == 0L) stableSince = now
             lastMax = max
@@ -161,6 +161,48 @@ object ScreenTestSupport {
     }
 
     private const val SETTLE_MS = 400L
+
+    /**
+     * True when the node tagged [tag] is laid out on screen: it has a size and sits inside the scrolling list [list] (if given). A lazy list keeps
+     * rows it has scrolled away from composed but NOT placed (they stay in the tree with empty bounds, 0,0,0,0), and the list can move again after
+     * `performScrollToNode` returns. A `performClick` on such a row taps the screen's corner, so nothing opens (the car note test's second Delete
+     * tap, 14 Dec 2026: bounds 0,0,0,0 at the tap, a real tap did nothing, the button's own click action opened the box).
+     */
+    fun ComposeTestRule.isOnScreen(tag: String, list: androidx.compose.ui.test.SemanticsMatcher? = null): Boolean {
+        val node = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().singleOrNull() ?: return false
+        val b = node.boundsInRoot
+        if (b.width <= 0f || b.height <= 0f) return false
+        val box = list?.let { onAllNodes(it).fetchSemanticsNodes().singleOrNull()?.boundsInRoot } ?: return true
+        return b.top >= box.top && b.bottom <= box.bottom
+    }
+
+    /**
+     * Scrolls the screen's one scrolling list until the node [tag] is laid out inside it and has stopped moving (same place twice running), so a
+     * real tap lands on it. Use this, not a bare `performScrollToNode`, before `click` on a row of a lazy list.
+     */
+    fun ComposeTestRule.scrollIntoView(tag: String) {
+        val list = androidx.compose.ui.test.hasScrollToNodeAction()
+        var last: androidx.compose.ui.geometry.Rect? = null
+        waitLabelled("$tag to be on screen") {
+            if (onAllNodes(list).fetchSemanticsNodes().size != 1) return@waitLabelled false
+            try {
+                onNode(list).performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
+            } catch (e: AssertionError) {
+                last = null
+                return@waitLabelled false
+            }
+            waitForIdle()
+            if (!isOnScreen(tag, list)) {
+                // Not placed (or moved off again after the scroll): scroll again on the next try.
+                last = null
+                return@waitLabelled false
+            }
+            val now = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val still = now == last
+            last = now
+            still
+        }
+    }
 
     /** Opens the "More" menu (`top-more`) unless its item [item] is already showing (stage 4: Delete moved into it, T3), and waits for the item. */
     fun ComposeTestRule.openMore(item: String) {

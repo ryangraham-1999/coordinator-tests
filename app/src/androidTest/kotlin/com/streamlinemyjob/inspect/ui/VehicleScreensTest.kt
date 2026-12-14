@@ -28,6 +28,7 @@ import com.streamlinemyjob.inspect.ui.ScreenTestSupport.launch
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.random
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.reset
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.resetAndLaunch
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollIntoView
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.snapshot
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.typeInto
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForData
@@ -50,8 +51,12 @@ import java.util.Random
  */
 @RunWith(AndroidJUnit4::class)
 class VehicleScreensTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     private fun rnd(test: String): Random = random("${VehicleScreensTest::class.qualifiedName}.$test")
 
@@ -307,10 +312,7 @@ class VehicleScreensTest {
         compose.onAllNodes(hasTestTag("vehicle-note-add") and isEnabled()).fetchSemanticsNodes().isEmpty()
 
     /** The notes sit below the inspections, so scroll the vehicle's list to [tag] first. */
-    private fun scrollToTag(tag: String) {
-        compose.waitUntil(10_000) { compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
-    }
+    private fun scrollToTag(tag: String) = compose.scrollIntoView(tag)
 
     @Test
     fun aVehicleNoteIsAddedWithItsTimeNewestFirstAndCanBeDeleted() {
