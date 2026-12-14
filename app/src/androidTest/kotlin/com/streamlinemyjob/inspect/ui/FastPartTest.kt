@@ -37,8 +37,12 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class FastPartTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
@@ -48,8 +52,10 @@ class FastPartTest {
     /**
      * A fresh seed, the live area lists put on steps by [place] (their place in list order -> step, or null for none; all switched on except the
      * indexes in [off]), the Photo step of [step] open with one photo taken, then Next. Returns the world.
+     * The same-area warning is off unless [warn]: a generated seed can already have a finding on the part a test taps, and the warning then
+     * (rightly) asks first, so a test about the buttons timed out waiting for the Damage step (14 Dec 2026, about 1 run in 16).
      */
-    private fun openPart(test: String, step: FastStep, off: Set<Int> = emptySet(), warn: Boolean = true, place: (w: ScreenWalk.World, listId: String, index: Int) -> FastStep?): ScreenWalk.World {
+    private fun openPart(test: String, step: FastStep, off: Set<Int> = emptySet(), warn: Boolean = false, place: (w: ScreenWalk.World, listId: String, index: Int) -> FastStep?): ScreenWalk.World {
         File(context.cacheDir, "pending").deleteRecursively()
         val random = random("FastPartTest.$test")
         val w = ScreenWalk.prepare(context, random)
@@ -129,7 +135,7 @@ class FastPartTest {
 
     @Test
     fun panelsTapPicksTappableRegionsAndIgnoresGreyedOnesAndGaps() {
-        val inspectionId = openPart("panels", FastStep.PANELS, warn = false) { _, _, i -> if (i == 0) FastStep.PANELS else FastStep.INTERIOR }.inspectionId
+        val inspectionId = openPart("panels", FastStep.PANELS) { _, _, i -> if (i == 0) FastStep.PANELS else FastStep.INTERIOR }.inspectionId
         val repo = container.repository()
         // A random relinking of every region to a Panels value, a value of another step, or nothing.
         val rnd = random("FastPartTest.panels.links")
@@ -183,7 +189,7 @@ class FastPartTest {
 
     @Test
     fun theSameAreaWarningAsksOnceChangeStaysAndAddAnotherGoesOn() {
-        val w = openPart("same", FastStep.INTERIOR) { w, listId, _ -> onlyTheListOfTheFinding(w, listId) }
+        val w = openPart("same", FastStep.INTERIOR, warn = true) { w, listId, _ -> onlyTheListOfTheFinding(w, listId) }
         val area = areaOfWorldFinding(w)
         compose.activate("part:$area")
         compose.waitForTag("warning-dialog")
@@ -200,7 +206,7 @@ class FastPartTest {
 
     @Test
     fun withTheWarningSwitchedOffTheSamePartIsPickedAtOnce() {
-        val w = openPart("same-off", FastStep.INTERIOR, warn = false) { w, listId, _ -> onlyTheListOfTheFinding(w, listId) }
+        val w = openPart("same-off", FastStep.INTERIOR) { w, listId, _ -> onlyTheListOfTheFinding(w, listId) }
         compose.activate("part:${areaOfWorldFinding(w)}")
         compose.waitForTag("fast-damage")
         assertFalse(count("warning-dialog") > 0)
@@ -214,7 +220,7 @@ class FastPartTest {
 
     @Test
     fun otherAddsAPartToTheStepsListAndPicksIt() {
-        openPart("other", FastStep.INTERIOR, warn = false) { _, _, i -> if (i == 0) FastStep.INTERIOR else null }
+        openPart("other", FastStep.INTERIOR) { _, _, i -> if (i == 0) FastStep.INTERIOR else null }
         val repo = container.repository()
         val offer = FastMode.areaOffer(FastStep.INTERIOR, repo.fastConfig())
         val list = offer.buttons.first().list
