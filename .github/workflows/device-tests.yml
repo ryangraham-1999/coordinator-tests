@@ -63,6 +63,10 @@ jobs:
             -Pandroid.testInstrumentationRunnerArguments.numShards=4 \
             -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }} \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - name: Print failed tests
+        if: failure()
+        run: |
+          grep -rh -A6 "<failure" app/build/outputs/androidTest-results --include=*.xml | cut -c1-1500 | head -60 || true
       # actions/upload-artifact v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
