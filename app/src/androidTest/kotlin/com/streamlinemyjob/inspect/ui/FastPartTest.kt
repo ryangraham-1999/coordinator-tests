@@ -82,28 +82,17 @@ class FastPartTest {
     private fun assertPicked(@Suppress("UNUSED_PARAMETER") valueId: String) =
         compose.waitLabelled("Damage step shown") { count("fast-damage") == 1 && count("fast-step-text") == 1 }
 
-    /** Temporary check (this test branch only): at the failing seed, the first Interior button already has a finding on the inspection. */
-    @Test
-    fun diagnoseFirstInteriorButtonAlreadyHasAFinding() {
-        val step = FastStep.INTERIOR
-        val w = openPart("buttons-${step.code}", step) { _, _, i -> if (i % 2 == 0) step else FastStep.entries.first { it != step } }
-        val first = FastMode.areaOffer(step, container.repository().fastConfig()).buttons.first().value.id
-        assertTrue("the first button $first has no finding yet", container.repository().sameAreaFinding(w.inspectionId, first) != null)
-        compose.activate("part:$first")
-        compose.waitForTag("warning-dialog")
-    }
-
     @Test
     fun interiorOffersExactlyTheStepsButtonsBigEnough() = buttonsBigEnough(FastStep.INTERIOR)
 
     @Test
     fun wheelsOfferExactlyTheStepsButtonsBigEnough() = buttonsBigEnough(FastStep.WHEELS)
 
+    private var lastInspection: String? = null
+
     private fun buttonsBigEnough(step: FastStep) {
         run {
-            // The same-area warning is off here: the sample inspection may already have a finding on the first button, and then the tap
-            // rightly asks "Add another?" instead of going on (the warning has its own tests below). It made this test fail on some seeds.
-            openPart("buttons-${step.code}", step, warn = false) { _, _, i -> if (i % 2 == 0) step else FastStep.entries.first { it != step } }
+            lastInspection = openPart("buttons-${step.code}", step) { _, _, i -> if (i % 2 == 0) step else FastStep.entries.first { it != step } }.inspectionId
             val config = container.repository().fastConfig()
             val offer = FastMode.areaOffer(step, config)
             assertTrue("a step with buttons", offer.buttons.isNotEmpty())
@@ -117,8 +106,11 @@ class FastPartTest {
             for (v in config.values.filter { v -> offer.buttons.none { it.value.id == v.id } }) assertEquals(0, count("part:${v.id}"))
             // A tap picks at once and goes on; Back from there comes back to this step.
             val first = offer.buttons.first().value.id
+            val hadFinding = container.repository().findingsForInspection(lastInspection!!).any { it.areaValueId == first }
             compose.activate("part:$first")
-            compose.waitForTag("fast-damage")
+            try { compose.waitForTag("fast-damage") } catch (e: AssertionError) {
+                throw AssertionError("DIAG first=$first hadFinding=$hadFinding warn=${container.repository().warnSameArea()} dialog=${count("warning-dialog")} part=${count("fast-part")} damage=${count("fast-damage")} other=${count("part-other-text")} big=${count("fast-part-photo-large")} discard=${count("fast-discard-dialog")}", e)
+            }
             assertPicked(first)
             compose.activate("nav-back")
             compose.waitForTag("fast-part")
