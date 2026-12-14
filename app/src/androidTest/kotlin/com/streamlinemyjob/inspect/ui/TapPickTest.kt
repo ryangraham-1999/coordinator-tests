@@ -47,8 +47,12 @@ import kotlin.math.abs
  */
 @RunWith(AndroidJUnit4::class)
 class TapPickTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     private fun rnd(test: String): Random = random("${TapPickTest::class.qualifiedName}.$test")
 

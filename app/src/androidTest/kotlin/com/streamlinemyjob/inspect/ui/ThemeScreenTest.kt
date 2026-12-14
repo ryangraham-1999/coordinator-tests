@@ -31,8 +31,12 @@ import java.io.File
 /** S4.5 `ThemeScreenTest` (designs/stage-4-home-and-theme.md 4.9 "The Theme screen", section 6): reached from Settings, each way of choosing a colour changes the top bar at once. */
 @RunWith(AndroidJUnit4::class)
 class ThemeScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     private fun open() {
         reset()

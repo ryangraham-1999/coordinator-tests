@@ -28,6 +28,7 @@ import com.streamlinemyjob.inspect.ui.ScreenTestSupport.launch
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.random
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.reset
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.resetAndLaunch
+import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollIntoView
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.snapshot
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.typeInto
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForData
@@ -50,8 +51,12 @@ import java.util.Random
  */
 @RunWith(AndroidJUnit4::class)
 class VehicleScreensTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     private fun rnd(test: String): Random = random("${VehicleScreensTest::class.qualifiedName}.$test")
 
@@ -307,10 +312,7 @@ class VehicleScreensTest {
         compose.onAllNodes(hasTestTag("vehicle-note-add") and isEnabled()).fetchSemanticsNodes().isEmpty()
 
     /** The notes sit below the inspections, so scroll the vehicle's list to [tag] first. */
-    private fun scrollToTag(tag: String) {
-        compose.waitUntil(10_000) { compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
-    }
+    private fun scrollToTag(tag: String) = compose.scrollIntoView(tag)
 
     @Test
     fun aVehicleNoteIsAddedWithItsTimeNewestFirstAndCanBeDeleted() {
@@ -341,11 +343,16 @@ class VehicleScreensTest {
             assertEquals(listOf("First note"), container.repository().editsOfVehicleNote(edited.id).map { it.text })
             scrollToTag("vehicle-note-time:${edited.id}")
             compose.onNodeWithTag("vehicle-note-time:${edited.id}").assert(hasText("Updated ", substring = true))
-            scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
+            scrollToTag("vehicle-note-delete:${notes[1].id}")
+            val deleteAt = compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").fetchSemanticsNode().boundsInRoot
+            compose.click("vehicle-note-delete:${notes[1].id}")
             compose.waitForTag("note-confirm")
             compose.click("note-cancel")
             // Wait for the question box to be gone before tapping Delete again, or the second tap can land on the closing box.
             compose.waitForNoTag("note-confirm")
+            // Cancel leaves the list where it was: the focus does not go back to the "Add a note" box and scroll up to it (it used to move ~200 px).
+            compose.waitForIdle(); Thread.sleep(500); compose.waitForIdle()
+            assertEquals("Delete stays under the finger after Cancel", deleteAt, compose.onNodeWithTag("vehicle-note-delete:${notes[1].id}").fetchSemanticsNode().boundsInRoot)
             assertEquals(2, container.repository().notesForVehicle(vehicleId).size)
             scrollToTag("vehicle-note-delete:${notes[1].id}"); compose.click("vehicle-note-delete:${notes[1].id}")
             compose.waitForTag("note-confirm")

@@ -35,8 +35,12 @@ import java.util.Random
  */
 @RunWith(AndroidJUnit4::class)
 class HomeMenuTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createEmptyComposeRule()
+
+    // Closes the app before the compose rule tears down (see CloseAppRule).
+    @get:Rule(order = 1)
+    val closeApp = com.streamlinemyjob.inspect.ui.CloseAppRule()
 
     /** The tag each home button's screen shows; a button the test does not know fails it, as 4.6 says (a new item needs a working route). */
     private fun screenTag(item: HomeItem): String = when (item.id) {
