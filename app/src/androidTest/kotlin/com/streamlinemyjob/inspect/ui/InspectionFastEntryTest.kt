@@ -43,6 +43,47 @@ class InspectionFastEntryTest {
     private fun tabOnScreen(): FastStep? =
         FastStep.entries.firstOrNull { has(compose, "fast-step:${it.code}") }
 
+    @Test
+    fun tappingACarPartAddsDamageToThatPartWithoutPickingItAgain() {
+        val random = random("InspectionFastEntryTest.damage")
+        DrawingTestSupport.setUp(random, generated = true)
+        val repo = container.repository()
+        val (vehicle, inspection) = DrawingTestSupport.vehicleWithInspection(random)
+        val linked = DrawingTestSupport.linkedAndOffered()
+        val valueList = repo.fastConfig().values.associate { it.id to it.listId }
+        // Every linked list on Interior with every damage type fitting, so the tap has a step and the Damage step has buttons.
+        valueList.values.filter { it in linked.values.mapNotNull { v -> valueList[v] } }.distinct().forEach {
+            repo.setFastListStep(it, FastStep.INTERIOR.code)
+            repo.setFastListOn(it, true)
+        }
+        repo.fastConfig().let { c -> c.values.filter { v -> c.lists.any { it.id == v.listId && !it.removed && (it.role == com.streamlinemyjob.inspect.core.Role.DAMAGE || it.role == com.streamlinemyjob.inspect.core.Role.ACTION) } && !v.removed } }
+            .forEach { repo.setFastValueFit(it.id, FastStep.INTERIOR.code, true) }
+        TestHooks.usePhotoFolder(com.streamlinemyjob.inspect.photo.TestDocumentsProvider.treeUri(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext, sub = "Photos/Coordinator"))
+        val before = snapshot().findings.map { it.id }.toSet()
+        launch().use {
+            openInspection(vehicle, inspection)
+            val region = linked.keys.shuffled(random).first()
+            val area = linked.getValue(region)
+            val point = PointSampler.inside(random, drawing, region)
+            tapUnits(compose, point.x, point.y)
+            // The photo step opens (a photo is optional), then straight to Damage: no Which part? step.
+            compose.waitForTag("pending-next")
+            assertTrue(route()!!.startsWith("fast-finding/"))
+            compose.click("pending-next")
+            compose.waitForTag("fast-damage")
+            assertTrue("no part buttons", !has(compose, "fast-part"))
+            val damage = FastMode.damageButtons(FastStep.INTERIOR, repo.fastConfig()).first()
+            compose.click("damage:${damage.id}")
+            compose.waitForTag("fast-fix")
+            compose.click("fix:none")
+            compose.click("fast-save")
+            compose.waitLabelled("back on fast mode (now ${route()})") { route()?.startsWith("fast/") == true }
+            val saved = repo.findingsForInspection(inspection).first { it.id !in before }
+            assertEquals(area, saved.areaValueId)
+            assertEquals(damage.id, saved.damageValueId)
+        }
+    }
+
     private fun openInspection(vehicleId: String, inspectionId: String) {
         compose.click("vehicle-row:$vehicleId")
         compose.click("inspection-row:$inspectionId")
@@ -94,7 +135,7 @@ class InspectionFastEntryTest {
     }
 
     @Test
-    fun tappingACarPartOpensFastModeOnItsStepAndAddsNothing() {
+    fun tappingACarPartOpensFastModeOnItsStepAndStartsAFinding() {
         val random = random("InspectionFastEntryTest.tap")
         DrawingTestSupport.setUp(random, generated = true)
         val repo = container.repository()
@@ -123,6 +164,9 @@ class InspectionFastEntryTest {
                     assertEquals(Routes.INSPECTION, route())
                 } else {
                     val want = FastStep.entries[lists.indexOf(list) % FastStep.entries.size]
+                    // 14 Dec: the tap also starts a damage finding on the part, on top of fast mode (no photo folder here, so the folder step comes first).
+                    compose.waitLabelled("the finding started on top (now ${route()})") { route()?.startsWith("fast-finding/") == true || route()?.startsWith("photo-folder") == true }
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync { TestHooks.nav()!!.popBackStack() }
                     compose.waitForTag("fast-step:${want.code}")
                     InstrumentationRegistry.getInstrumentation().runOnMainSync { TestHooks.nav()!!.popBackStack() }
                     compose.waitForTag("finding-add")

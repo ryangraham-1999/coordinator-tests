@@ -87,7 +87,7 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
      * A tap on the overview drawing at ([unitsX], [unitsY]) drawing units (4.28): a part linked to an offered area starts
      * a new finding with that dot and area ([startFinding]); any other tap shows what it did and starts nothing.
      */
-    fun tapDrawing(unitsX: Double, unitsY: Double, startFinding: (Dot) -> Unit, openFast: (FastTab) -> Unit = {}) {
+    fun tapDrawing(unitsX: Double, unitsY: Double, startFinding: (Dot) -> Unit, openFast: (FastTab) -> Unit = {}, addDamage: (FastTab, FastStep, String, Boolean) -> Unit = { _, _, _, _ -> }) {
         val drawing = container.drawing
         val fx = unitsX / drawing.width
         val fy = unitsY / drawing.height
@@ -105,7 +105,12 @@ class InspectionViewModel(private val container: AppContainer, private val inspe
                     } else {
                         // 4.8: fast mode opens on the step the part's list is on; a part on no step does nothing, and no dot is placed.
                         val step = io { container.repository().fastStepOfValue(tap.valueId) }
-                        FastTab.entries.firstOrNull { it.step == step }?.let { if (step != null) openFast(it) }
+                        // Ryan 14 Dec: the tap also starts a damage finding on the tapped part, so the part is not picked again.
+                        val tab = FastTab.entries.firstOrNull { it.step == step }
+                        if (step != null && tab != null) {
+                            val ready = io { container.photoFolder.isReady() }
+                            addDamage(tab, step, tap.valueId, ready)
+                        }
                     }
                 }
                 is TapResult.NotLinked -> status = DrawingStatus.NotLinked(DrawingTexts.NOT_LINKED_INSPECTION)
@@ -170,6 +175,7 @@ fun InspectionScreen(
     openFinding: (findingId: String) -> Unit,
     addFindingAt: (Dot) -> Unit,
     openFast: (FastTab) -> Unit = {},
+    addDamageAt: (FastTab, FastStep, String, Boolean) -> Unit = { _, _, _, _ -> },
 ) {
     val vm: InspectionViewModel = viewModel { InspectionViewModel(container, inspectionId) }
     LaunchedEffect(Unit) { vm.load() }
@@ -205,7 +211,7 @@ fun InspectionScreen(
                         }
                     }
                     Column {
-                        CarDrawing(container.drawing, markers = markers, onTap = { x, y -> vm.tapDrawing(x, y, addFindingAt, openFast) })
+                        CarDrawing(container.drawing, markers = markers, onTap = { x, y -> vm.tapDrawing(x, y, addFindingAt, openFast, addDamageAt) })
                         DrawingStatusLine(vm.status)
                     }
                 }

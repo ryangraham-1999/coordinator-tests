@@ -32,7 +32,7 @@ object Routes {
     const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}&gallery={gallery}"
     const val CAMERA = "camera/{findingId}"
     const val FAST = "fast/{inspectionId}?tab={tab}"
-    const val FAST_FINDING = "fast-finding/{inspectionId}/{step}"
+    const val FAST_FINDING = "fast-finding/{inspectionId}/{step}?area={area}"
     const val PHOTO = "photo/{photoId}"
     const val PEOPLE = "people"
     const val WHO_DOES_WHAT = "who-does-what"
@@ -58,12 +58,14 @@ object Routes {
     /** Fast mode on [tab] (a [com.streamlinemyjob.inspect.core.FastTab] name); with none it opens on Interior. */
     fun fast(inspectionId: String, tab: com.streamlinemyjob.inspect.core.FastTab? = null) =
         if (tab == null) "fast/$inspectionId" else "fast/$inspectionId?tab=${tab.name}"
-    fun fastFinding(inspectionId: String, step: String) = "fast-finding/$inspectionId/$step"
+    /** [area] is a part already chosen (a tap on the inspection screen's car): the finding skips Which part?. */
+    fun fastFinding(inspectionId: String, step: String, area: String? = null) =
+        if (area == null) "fast-finding/$inspectionId/$step" else "fast-finding/$inspectionId/$step?area=$area"
     fun photo(photoId: String) = "photo/$photoId"
 
     /** [thenCamera] is the finding whose camera opens once a folder is picked (4.12); [changing] is the Settings case. */
     fun photoFolder(changing: Boolean = false, thenCamera: String? = null, thenGallery: Boolean = false, thenFast: String? = null): String = when {
-        thenFast != null -> "photo-folder?then=fast:$thenFast"
+        thenFast != null -> "photo-folder?then=fast:$thenFast"  // "<inspection>:<step>" or "<inspection>:<step>:<area>"
         thenCamera != null -> "photo-folder?then=$thenCamera"
         thenGallery -> "photo-folder?gallery=true"
         changing -> "photo-folder?changing=true"
@@ -196,8 +198,8 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 done = {
                     if (then != null && then.startsWith("fast:")) {
                         // Fast mode's Add finding (4.5): the folder is picked first, then the Photo step opens.
-                        val (inspectionId, step) = then.removePrefix("fast:").split(":")
-                        nav.navigate(Routes.fastFinding(inspectionId, step)) { popUpTo(Routes.PHOTO_FOLDER) { inclusive = true } }
+                        val parts = then.removePrefix("fast:").split(":", limit = 3)
+                        nav.navigate(Routes.fastFinding(parts[0], parts[1], parts.getOrNull(2)))  { popUpTo(Routes.PHOTO_FOLDER) { inclusive = true } }
                     } else if (then != null) {
                         nav.navigate(Routes.camera(then)) { popUpTo(Routes.PHOTO_FOLDER) { inclusive = true } }
                     } else {
@@ -212,9 +214,9 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
             CameraScreen(container, entry.arguments!!.getString("findingId")!!, done = { nav.popBackStack() })
         }
         // Stage 6: the finding steps (Photo, Which part?; Damage and Fix follow in the next step).
-        composable(Routes.FAST_FINDING, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, navArgument("step") { type = NavType.StringType })) { entry ->
+        composable(Routes.FAST_FINDING, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, navArgument("step") { type = NavType.StringType }, optional("area"))) { entry ->
             val step = com.streamlinemyjob.inspect.core.FastStep.fromCode(entry.arguments?.getString("step"))
-            if (step != null) FastFindingScreen(container, entry.arguments!!.getString("inspectionId")!!, step, leave = { nav.popBackStack() })
+            if (step != null) FastFindingScreen(container, entry.arguments!!.getString("inspectionId")!!, step, leave = { nav.popBackStack() }, presetArea = entry.arguments?.getString("area"))
         }
         composable(Routes.FAST, arguments = listOf(navArgument("inspectionId") { type = NavType.StringType }, optional("tab"))) { entry ->
             val inspectionId = entry.arguments!!.getString("inspectionId")!!
@@ -299,6 +301,11 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 openFinding = { nav.navigate(Routes.finding(inspectionId, it)) },
                 addFindingAt = { nav.navigate(Routes.findingAt(inspectionId, it)) },
                 openFast = { nav.navigate(Routes.fast(inspectionId, it)) },
+                // A tap on a part: fast mode opens on its tab, with a new finding for that part started on top (photo, damage, fix).
+                addDamageAt = { tab, step, area, folderReady ->
+                    nav.navigate(Routes.fast(inspectionId, tab))
+                    nav.navigate(if (folderReady) Routes.fastFinding(inspectionId, step.code, area) else Routes.photoFolder(thenFast = "$inspectionId:${step.code}:$area"))
+                },
             )
         }
         composable(

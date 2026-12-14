@@ -294,15 +294,15 @@ fun FastPartScreen(container: AppContainer, inspectionId: String, step: FastStep
  * the owner has got to are saved with the screen. Which part?, Damage and Fix follow the Photo step; Save on Fix stores the finding and its photos and calls [leave].
  */
 @Composable
-fun FastFindingScreen(container: AppContainer, inspectionId: String, step: FastStep, leave: () -> Unit) {
+fun FastFindingScreen(container: AppContainer, inspectionId: String, step: FastStep, leave: () -> Unit, presetArea: String? = null) {
     val session = rememberSaveable { container.pending.newSession() }
     var stage by rememberSaveable { mutableStateOf(0) }
-    var area by rememberSaveable { mutableStateOf<String?>(null) }
+    var area by rememberSaveable { mutableStateOf<String?>(presetArea) }
     var damage by rememberSaveable { mutableStateOf<String?>(null) }
     when (stage) {
-        0 -> FastPhotoScreen(container, step, next = { stage = 1 }, leave = leave, session = session)
+        0 -> FastPhotoScreen(container, step, next = { stage = if (presetArea != null) 2 else 1 }, leave = leave, session = session)
         1 -> FastPartScreen(container, inspectionId, step, session, back = { stage = 0 }, picked = { area = it; stage = 2 })
-        2 -> FastDamageScreen(container, inspectionId, step, session, back = { stage = 1 }, picked = { damage = it; stage = 3 })
+        2 -> FastDamageScreen(container, inspectionId, step, session, back = { stage = if (presetArea != null) 0 else 1 }, picked = { damage = it; stage = 3 })
         else -> FastFixScreen(container, inspectionId, step, session, area ?: "", damage, back = { stage = 2 }, saved = leave)
     }
 }

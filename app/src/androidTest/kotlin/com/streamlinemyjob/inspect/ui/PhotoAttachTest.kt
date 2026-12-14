@@ -476,6 +476,8 @@ class PhotoAttachTest {
             val expected = mapOf(ids.finding to 3, others[0] to 0, others[1] to 1)
             for ((id, n) in expected) {
                 compose.waitForTag("finding-add")
+                // The bottom button shows before the screen has read its data; the drawing (the list's first item) shows only after.
+                compose.waitForTag("car-drawing")
                 compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("finding-row:$id"))
                 compose.waitForTag("finding-row:$id")
                 val marks = compose.onAllNodes(hasTestTag("finding-photos:$id"), useUnmergedTree = true).fetchSemanticsNodes()
