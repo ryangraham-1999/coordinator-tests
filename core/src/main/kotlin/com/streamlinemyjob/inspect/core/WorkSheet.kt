@@ -133,6 +133,11 @@ object WorkSheet {
     fun buildRows(cars: List<SheetCar>, rules: Rules): List<SheetRow> =
         cars.map { buildRow(it, rules) }.sortedBy { it.regKey.uppercase(Locale.ROOT) }
 
+    private val LINK = Regex("https://[^\\s/][^\\s]*")
+
+    /** A pasted photo link (4.8): the text with its ends trimmed when it starts `https://` and has an address after it and no spaces; else null ("Not a web link"). */
+    fun checkLink(typed: String): String? = typed.trim().takeIf { LINK.matches(it) }
+
     fun hash(cells: List<String>): String =
         MessageDigest.getInstance("SHA-256")
             .digest(cells.joinToString(HASH_SEPARATOR.toString()).toByteArray(Charsets.UTF_8))

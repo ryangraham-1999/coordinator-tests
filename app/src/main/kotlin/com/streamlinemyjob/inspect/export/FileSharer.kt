@@ -16,7 +16,11 @@ import java.io.File
  * of the sheet never calls it. Returns false when the sheet could not open. The app never sends anything itself.
  */
 interface FileSharer {
-    fun share(file: File, mime: String, onChosen: () -> Unit): Boolean
+    /** One file. */
+    fun share(file: File, mime: String, onChosen: () -> Unit): Boolean = shareAll(listOf(file), mime, onChosen)
+
+    /** Several files at once (the car's photos, stage 7 design 4.8). */
+    fun shareAll(files: List<File>, mime: String, onChosen: () -> Unit): Boolean
 
     /** Stops listening for a pick (the screen is gone). */
     fun close() {}
@@ -26,10 +30,12 @@ interface FileSharer {
 class AndroidFileSharer(private val context: Context) : FileSharer {
     private var receiver: BroadcastReceiver? = null
 
-    override fun share(file: File, mime: String, onChosen: () -> Unit): Boolean {
+    override fun shareAll(files: List<File>, mime: String, onChosen: () -> Unit): Boolean {
         close()
-        val uri = FileProvider.getUriForFile(context, authority(context), file)
-        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(context, authority(context), it) })
+        val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris))
+            .setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val action = context.packageName + ".SHARE_CHOSEN"
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {

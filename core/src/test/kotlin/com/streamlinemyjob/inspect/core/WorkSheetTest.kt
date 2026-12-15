@@ -188,3 +188,14 @@ class WorkSheetTextTest {
         assertTrue(ExportState.NotExported.needsExport && ExportState.Changed(t).needsExport && !ExportState.Exported(t).needsExport)
     }
 }
+
+class WorkSheetLinkTest {
+    @Test
+    fun onlyAnHttpsAddressWithNoSpacesIsALink() {
+        assertEquals("https://1drv.ms/f/s!Abc", WorkSheet.checkLink("  https://1drv.ms/f/s!Abc \n"))
+        assertEquals("https://x", WorkSheet.checkLink("https://x"))
+        for (bad in listOf("", "hello", "ftp://x", "http://x.example", "https://", "https:// x", "https://a b", "HTTPS://x.example", "www.x.example", "https:///x")) {
+            org.junit.Assert.assertNull(bad, WorkSheet.checkLink(bad))
+        }
+    }
+}

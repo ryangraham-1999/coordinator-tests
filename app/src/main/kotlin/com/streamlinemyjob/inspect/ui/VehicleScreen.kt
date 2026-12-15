@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -122,6 +123,66 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
         }
     }
 
+    /** Messages under the Work sheet block (stage 7 design 4.8): a link refused or nothing to paste, photos shared or none to share. */
+    var sheetMessage by mutableStateOf<String?>(null)
+        private set
+
+    fun setAlloyFinish(finish: com.streamlinemyjob.inspect.core.AlloyFinish?) {
+        viewModelScope.launch {
+            io { container.repository().setAlloyFinish(vehicleId, finish?.name) }
+            vehicle = io { container.repository().vehicle(vehicleId) }
+        }
+    }
+
+    /** Paste link: [text] is what the clipboard held. Only an `https://` address is kept; nothing on the clipboard leaves the link as it was. */
+    fun pasteLink(text: String?) {
+        if (text.isNullOrBlank()) {
+            sheetMessage = "Nothing to paste. Copy the link in OneDrive first."
+            return
+        }
+        viewModelScope.launch {
+            when (val result = io { container.repository().setPhotoLink(vehicleId, text) }) {
+                is Ok -> sheetMessage = null
+                is Refused -> sheetMessage = Messages.forCode(result.code, result.detail)
+            }
+            vehicle = io { container.repository().vehicle(vehicleId) }
+        }
+    }
+
+    fun clearLink() {
+        viewModelScope.launch {
+            io { container.repository().setPhotoLink(vehicleId, null) }
+            sheetMessage = null
+            vehicle = io { container.repository().vehicle(vehicleId) }
+        }
+    }
+
+    /**
+     * Share photos to OneDrive (design 4.8): copies every photo of the newest inspection to `cache/share-photos/<reg>/` as `<reg> 01.jpg`, `<reg> 02.jpg`...
+     * and gives them to the share sheet together. The folder is emptied first, so only this car's current photos are there.
+     */
+    fun sharePhotos(sharer: com.streamlinemyjob.inspect.export.FileSharer) {
+        val v = vehicle ?: return
+        viewModelScope.launch {
+            val files = io {
+                val photos = container.repository().photosForNewestInspection(vehicleId)
+                val dir = java.io.File(container.sharePhotosDir, v.regKey)
+                dir.deleteRecursively()
+                dir.mkdirs()
+                photos.mapIndexed { i, p ->
+                    java.io.File(dir, "${v.regKey} ${"%02d".format(i + 1)}.jpg").also { f ->
+                        container.photoFolder.open(p.relPath).use { input -> f.outputStream().use { input.copyTo(it) } }
+                    }
+                }
+            }
+            if (files.isEmpty()) {
+                sheetMessage = "No photos to share yet."
+            } else {
+                sheetMessage = if (sharer.shareAll(files, "image/jpeg") {}) null else "No app could take the photos."
+            }
+        }
+    }
+
     fun addNote() {
         val typed = noteText
         viewModelScope.launch {
@@ -194,7 +255,7 @@ fun VehicleScreen(
     ) {
         ErrorText(vm.error)
         if (vm.vehicle != null && vm.inspections.isEmpty()) Text("No inspections yet. Tap New inspection.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp).testTag("inspections-empty"))
-        LazyColumn(Modifier.fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxWidth().testTag("vehicle-scroll")) {
             item(key = "overview") {
                 CarDrawing(
                     container.drawing,
@@ -208,6 +269,34 @@ fun VehicleScreen(
                     Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
                     Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyMedium)
                     vm.typeNames[inspection.typeId]?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("inspection-type:${inspection.id}")) }
+                }
+                HorizontalDivider()
+            }
+            item(key = "work-sheet") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val sharer = androidx.compose.runtime.remember(context) { container.sharer(context) }
+                androidx.compose.runtime.DisposableEffect(sharer) { onDispose { sharer.close() } }
+                val link = vm.vehicle?.photoLink
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Text("Work sheet", style = MaterialTheme.typography.titleMedium)
+                    AlloyFinishRow(selected = com.streamlinemyjob.inspect.core.AlloyFinish.entries.firstOrNull { it.name == vm.vehicle?.alloyFinish }, onPick = vm::setAlloyFinish)
+                    Text(
+                        "Photo link: " + (link ?: "none yet"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp).testTag("vehicle-photo-link"),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { vm.pasteLink(clipboardText(container, context)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("photo-link-paste"),
+                        ) { Text("Paste link") }
+                        if (link != null) TextButton(onClick = vm::clearLink, modifier = Modifier.heightIn(min = 48.dp).testTag("photo-link-clear")) { Text("Clear") }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { vm.sharePhotos(sharer) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("photo-share"),
+                        ) { Text("Share photos to OneDrive") }
+                    }
+                    vm.sheetMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("vehicle-sheet-message")) }
                 }
                 HorizontalDivider()
             }

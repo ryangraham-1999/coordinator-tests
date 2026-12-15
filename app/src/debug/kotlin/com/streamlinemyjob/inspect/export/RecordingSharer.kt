@@ -11,8 +11,13 @@ class RecordingSharer(private val picks: Boolean) : FileSharer {
 
     val files: List<File> get() = synchronized(seen) { seen.toList() }
 
-    override fun share(file: File, mime: String, onChosen: () -> Unit): Boolean {
-        seen += file
+    /** One entry per call: the files of each share, oldest first. */
+    val calls: List<List<File>> get() = synchronized(seen2) { seen2.toList() }
+    private val seen2 = java.util.Collections.synchronizedList(ArrayList<List<File>>())
+
+    override fun shareAll(files: List<File>, mime: String, onChosen: () -> Unit): Boolean {
+        seen += files
+        seen2 += listOf(files)
         if (picks) onChosen()
         return true
     }

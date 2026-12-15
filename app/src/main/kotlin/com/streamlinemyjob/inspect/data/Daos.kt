@@ -108,6 +108,9 @@ interface PhotoDao {
     @Query("SELECT * FROM photo WHERE id = :id") fun get(id: String): Photo?
     @Query("SELECT * FROM photo ORDER BY id") fun all(): List<Photo>
     @Query("SELECT * FROM photo WHERE finding_id = :findingId ORDER BY position, id") fun forFinding(findingId: String): List<Photo>
+    /** Every photo of an inspection's findings, in the order the findings were made, then the photos' own order (stage 7 4.8). */
+    @Query("SELECT p.* FROM photo p JOIN finding f ON f.id = p.finding_id WHERE f.inspection_id = :inspectionId ORDER BY f.created_at, f.id, p.position, p.id")
+    fun forInspection(inspectionId: String): List<Photo>
     @Query("SELECT COUNT(*) FROM photo WHERE finding_id = :findingId") fun countForFinding(findingId: String): Int
     /** The number of photos of each finding of an inspection that has any (4.7, `finding-photos`). */
     @Query(

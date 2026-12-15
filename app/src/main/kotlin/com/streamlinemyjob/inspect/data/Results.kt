@@ -79,6 +79,8 @@ object RepoCodes {
     const val BAD_GROUP = "BAD_GROUP"
     const val BAD_ROLE = "BAD_ROLE"
     const val BAD_FINISH = "BAD_FINISH"
+    /** A photo link that is not an `https://` address (stage 7 4.8). */
+    const val BAD_LINK = "BAD_LINK"
     /** A vehicle note with no text. */
     const val NOTE_EMPTY = "NOTE_EMPTY"
     const val ROLE_MISMATCH = "ROLE_MISMATCH"

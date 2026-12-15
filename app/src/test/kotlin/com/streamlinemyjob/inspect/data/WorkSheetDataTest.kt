@@ -94,6 +94,10 @@ class WorkSheetDataTest {
             assertEquals(RepoCodes.ROLE_MISMATCH, (t.repo.setExportAreaRole("damage", "OFF") as Refused).code)
             assertEquals(RepoCodes.BAD_FINISH, (t.repo.setAlloyFinish(v, "dc") as Refused).code)
             assertEquals(RepoCodes.NOT_FOUND, (t.repo.setPhotoLink("nope", "https://x.example") as Refused).code)
+            for (bad in listOf("ftp://x", "hello", "http://x.example", "https://a b")) {
+                assertEquals(bad, RepoCodes.BAD_LINK, (t.repo.setPhotoLink(v, bad) as Refused).code)
+            }
+            assertNull(t.repo.vehicle(v)!!.photoLink)
             assertEquals(RepoCodes.NOT_FOUND, (t.repo.setAlloyFinish("nope", "DC") as Refused).code)
         }
     }

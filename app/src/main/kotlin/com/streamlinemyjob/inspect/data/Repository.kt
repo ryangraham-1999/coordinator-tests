@@ -396,10 +396,14 @@ class Repository(
         Ok(listId)
     }
 
-    /** Sets (or with null or blank text clears) a car's photo link, kept as typed apart from the ends being trimmed. Checking the link is the car screen's job (step e). */
+    /**
+     * Sets a car's photo link (stage 7 4.8): only an `https://` address with no spaces is kept ([WorkSheet.checkLink]), else `BAD_LINK`. Null or blank text clears it.
+     * A new link or none makes the car "changed since last export" on its own, because the link is column M of the row.
+     */
     fun setPhotoLink(vehicleId: String, link: String?): Result<String> = write {
         val v = vehicles.get(vehicleId) ?: return@write Refused(RepoCodes.NOT_FOUND, vehicleId)
-        vehicles.update(v.copy(photoLink = link?.trim()?.ifEmpty { null }))
+        val kept = if (link == null || link.isBlank()) null else WorkSheet.checkLink(link) ?: return@write Refused(RepoCodes.BAD_LINK, link)
+        vehicles.update(v.copy(photoLink = kept))
         Ok(vehicleId)
     }
 
@@ -460,6 +464,12 @@ class Repository(
             val mark = marks[v.id]?.let { java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(it.exportedAt), zone) to it.rowHash }
             SheetEntry(v.id, v.regDisplay, newest.date, row, WorkSheetText.stateOf(row.hash, mark))
         }.sortedWith(compareByDescending<SheetEntry> { it.newestDate }.thenBy { it.row.regKey })
+    }
+
+    /** Every photo of the car's newest inspection (newest date, then newest `created_at`), in the order the findings were made. */
+    fun photosForNewestInspection(vehicleId: String): List<Photo> = db.runInTransaction<List<Photo>> {
+        val newest = inspections.forVehicle(vehicleId).maxWithOrNull(compareBy<Inspection> { it.date }.thenBy { it.createdAt }.thenBy { it.id })
+        if (newest == null) emptyList() else photos.forInspection(newest.id)
     }
 
     /** The rows to export for [vehicleIds] as they are now, sorted by reg key, each with its vehicle id. A car without an inspection or unknown is skipped. */
