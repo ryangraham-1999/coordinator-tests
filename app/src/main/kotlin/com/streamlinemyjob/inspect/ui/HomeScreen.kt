@@ -59,6 +59,7 @@ val HomeItems: List<HomeItem> by lazy {
     listOf(
         HomeItem("cars", "Cars", AppIcons.Car, Routes.VEHICLES),
         HomeItem("people", "Phone book", AppIcons.People, Routes.PEOPLE),
+        HomeItem("work-sheet", "Work sheet", AppIcons.Export, Routes.WORK_SHEET),
         HomeItem("settings", "Settings", AppIcons.Settings, Routes.SETTINGS),
     )
 }

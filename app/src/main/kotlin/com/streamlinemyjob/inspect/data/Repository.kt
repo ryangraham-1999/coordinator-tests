@@ -2,6 +2,7 @@ package com.streamlinemyjob.inspect.data
 
 import com.streamlinemyjob.inspect.core.ActionChoice
 import com.streamlinemyjob.inspect.core.AlloyFinish
+import com.streamlinemyjob.inspect.core.WorkSheetText
 import com.streamlinemyjob.inspect.core.AreaRole
 import com.streamlinemyjob.inspect.core.DamageGroup
 import com.streamlinemyjob.inspect.core.SheetCar
@@ -444,6 +445,30 @@ class Repository(
             }
         } ?: emptyList()
         SheetCar(v.regKey, AlloyFinish.entries.firstOrNull { it.name == v.alloyFinish }, v.photoLink, items)
+    }
+
+    /**
+     * The cars with at least one inspection, newest inspection first (then reg), each with the row it would export now and where it stands
+     * (stage 7 design 4.6). [zone] turns the stored export time into the phone's date and time.
+     */
+    fun workSheetEntries(zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<SheetEntry> = db.runInTransaction<List<SheetEntry>> {
+        val rules = workSheetRules()
+        val marks = sheet.marks().associateBy { it.vehicleId }
+        vehicles.all().mapNotNull { v ->
+            val newest = inspections.forVehicle(v.id).maxWithOrNull(compareBy<Inspection> { it.date }.thenBy { it.createdAt }.thenBy { it.id }) ?: return@mapNotNull null
+            val row = WorkSheet.buildRow(sheetCar(v.id)!!, rules)
+            val mark = marks[v.id]?.let { java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(it.exportedAt), zone) to it.rowHash }
+            SheetEntry(v.id, v.regDisplay, newest.date, row, WorkSheetText.stateOf(row.hash, mark))
+        }.sortedWith(compareByDescending<SheetEntry> { it.newestDate }.thenBy { it.row.regKey })
+    }
+
+    /** The rows to export for [vehicleIds] as they are now, sorted by reg key, each with its vehicle id. A car without an inspection or unknown is skipped. */
+    fun workSheetRowsFor(vehicleIds: Set<String>): List<Pair<String, com.streamlinemyjob.inspect.core.SheetRow>> = db.runInTransaction<List<Pair<String, com.streamlinemyjob.inspect.core.SheetRow>>> {
+        val rules = workSheetRules()
+        vehicleIds.mapNotNull { id ->
+            if (inspections.countForVehicle(id) == 0) return@mapNotNull null
+            sheetCar(id)?.let { id to WorkSheet.buildRow(it, rules) }
+        }.sortedBy { it.second.regKey.uppercase(java.util.Locale.ROOT) }
     }
 
     /** A vehicle's inspections: newest date first, then newest `created_at`. */

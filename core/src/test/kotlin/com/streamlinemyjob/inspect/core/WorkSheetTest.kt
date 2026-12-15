@@ -167,3 +167,24 @@ class WorkSheetTest {
         assertEquals(cells(0 to "R1"), WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), mapOf("any-list" to AreaRole.OFF))).cells)
     }
 }
+
+class WorkSheetTextTest {
+    private val t = java.time.LocalDateTime.of(2026, 12, 14, 13, 5)
+
+    @Test
+    fun theWordsAndTheFileName() {
+        assertEquals("Not exported yet", WorkSheetText.state(ExportState.NotExported))
+        assertEquals("Exported 14 Dec 13:05", WorkSheetText.state(ExportState.Exported(t)))
+        assertEquals("Changed since exported 14 Dec", WorkSheetText.state(ExportState.Changed(t)))
+        assertEquals("Work sheet 14-Dec 13-05.xlsx", WorkSheetText.fileName(t))
+        assertEquals("Work sheet 03-Jan 09-07.xlsx", WorkSheetText.fileName(java.time.LocalDateTime.of(2027, 1, 3, 9, 7)))
+    }
+
+    @Test
+    fun theStateDependsOnlyOnTheHash() {
+        assertEquals(ExportState.NotExported, WorkSheetText.stateOf("h", null))
+        assertEquals(ExportState.Exported(t), WorkSheetText.stateOf("h", t to "h"))
+        assertEquals(ExportState.Changed(t), WorkSheetText.stateOf("h2", t to "h"))
+        assertTrue(ExportState.NotExported.needsExport && ExportState.Changed(t).needsExport && !ExportState.Exported(t).needsExport)
+    }
+}

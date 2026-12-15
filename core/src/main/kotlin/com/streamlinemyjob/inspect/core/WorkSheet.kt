@@ -148,3 +148,42 @@ object WorkSheetSeed {
     fun rowsFor(listIds: Set<String>, valueIds: Set<String>): Pair<List<Pair<String, DamageGroup>>, List<Pair<String, AreaRole>>> =
         DAMAGE_GROUPS.filter { it.first in valueIds } to AREA_ROLES.filter { it.first in listIds }
 }
+
+/** Where a car stands on the Work sheet screen (stage 7 design 4.6): [at] is when its row was last exported. */
+sealed interface ExportState {
+    data object NotExported : ExportState
+    data class Exported(val at: java.time.LocalDateTime) : ExportState
+    data class Changed(val at: java.time.LocalDateTime) : ExportState
+
+    /** Whether "Tick changed since last export" ticks this car: never exported, or its row differs from the one exported (choice 7). */
+    val needsExport: Boolean get() = this !is Exported
+}
+
+/** The words and names of the Work sheet screen and its file (stage 7 design 2, 4.6). */
+object WorkSheetText {
+    private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+    private fun day(t: java.time.LocalDateTime) = "%d %s".format(t.dayOfMonth, MONTHS[t.monthValue - 1])
+
+    private fun time(t: java.time.LocalDateTime) = "%02d:%02d".format(t.hour, t.minute)
+
+    /** "Not exported yet", "Exported 14 Dec 13:05" or "Changed since exported 14 Dec". */
+    fun state(s: ExportState): String = when (s) {
+        ExportState.NotExported -> "Not exported yet"
+        is ExportState.Exported -> "Exported ${day(s.at)} ${time(s.at)}"
+        is ExportState.Changed -> "Changed since exported ${day(s.at)}"
+    }
+
+    /** The export file's name: `Work sheet 14-Dec 13-05.xlsx`. */
+    fun fileName(now: java.time.LocalDateTime): String =
+        "Work sheet %02d-%s %02d-%02d.xlsx".format(now.dayOfMonth, MONTHS[now.monthValue - 1], now.hour, now.minute)
+
+    const val PASTE_HELP = "How to paste at work: copy the rows (not the headings). In your sheet: right-click > Paste Special > tick Skip blanks > OK."
+
+    /** [state] for a car: [mark] is (when exported, the hash of the row exported), null when never exported. */
+    fun stateOf(rowHash: String, mark: Pair<java.time.LocalDateTime, String>?): ExportState = when {
+        mark == null -> ExportState.NotExported
+        mark.second == rowHash -> ExportState.Exported(mark.first)
+        else -> ExportState.Changed(mark.first)
+    }
+}
