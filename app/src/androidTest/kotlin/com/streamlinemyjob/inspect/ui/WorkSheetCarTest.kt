@@ -102,22 +102,30 @@ class WorkSheetCarTest {
     }
 
     @Test
-    fun theAlloyFinishChangesTheAlloysColumn() {
-        val v = carWithPhotos("finish")
-        openCar(v)
-        fun alloys() = WorkSheet.buildRow(repo.sheetCar(v)!!, repo.workSheetRules())
+    fun theAlloyFinishIsSetOnTheWheelsStepOfTheInspectionAnd() {
+        val w = ScreenWalk.prepare(instrumentation.targetContext, random("finish"))
+        val v = repo.inspection(w.inspectionId)!!.vehicleId
         assertNull(repo.vehicle(v)!!.alloyFinish)
-        assertTrue(alloys().alloyFinishMissing)
-        scrollTo("alloy-finish:DC")
-        compose.activate("alloy-finish:DC")
-        compose.waitLabelled("DC set") { repo.vehicle(v)!!.alloyFinish == "DC" }
-        assertTrue(alloys().cells[8].startsWith("DC - "))
-        scrollTo("alloy-finish:SIL")
-        compose.activate("alloy-finish:SIL")
-        compose.waitLabelled("SIL set") { repo.vehicle(v)!!.alloyFinish == "SIL" }
-        assertTrue(alloys().cells[8].startsWith("Sil - "))
-        scrollTo("alloy-finish:SIL")
-        compose.activate("alloy-finish:SIL")
-        compose.waitLabelled("finish cleared") { repo.vehicle(v)!!.alloyFinish == null }
+        launchHome().use {
+            instrumentation.runOnMainSync {
+                TestHooks.nav()!!.navigate(Routes.inspection(w.inspectionId))
+                TestHooks.nav()!!.navigate(Routes.fast(w.inspectionId, com.streamlinemyjob.inspect.core.FastTab.WHEELS))
+            }
+            compose.waitForTag("fast-alloy-finish")
+            compose.activate("alloy-finish:DC")
+            compose.waitLabelled("DC set") { repo.vehicle(v)!!.alloyFinish == "DC" }
+            compose.activate("alloy-finish:SIL")
+            compose.waitLabelled("SIL set") { repo.vehicle(v)!!.alloyFinish == "SIL" }
+            compose.activate("alloy-finish:SIL")
+            compose.waitLabelled("finish cleared") { repo.vehicle(v)!!.alloyFinish == null }
+        }
+    }
+
+    @Test
+    fun theCarScreenHasNoAlloyFinishChoice() {
+        val v = carWithPhotos("nofinish")
+        openCar(v)
+        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasTestTag("alloy-finish:DC")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasTestTag("alloy-finish:SIL")).fetchSemanticsNodes().size)
     }
 }

@@ -127,13 +127,6 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
     var sheetMessage by mutableStateOf<String?>(null)
         private set
 
-    fun setAlloyFinish(finish: com.streamlinemyjob.inspect.core.AlloyFinish?) {
-        viewModelScope.launch {
-            io { container.repository().setAlloyFinish(vehicleId, finish?.name) }
-            vehicle = io { container.repository().vehicle(vehicleId) }
-        }
-    }
-
     /** Paste link: [text] is what the clipboard held. Only an `https://` address is kept; nothing on the clipboard leaves the link as it was. */
     fun pasteLink(text: String?) {
         if (text.isNullOrBlank()) {
@@ -279,7 +272,6 @@ fun VehicleScreen(
                 val link = vm.vehicle?.photoLink
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Text("Work sheet", style = MaterialTheme.typography.titleMedium)
-                    AlloyFinishRow(selected = com.streamlinemyjob.inspect.core.AlloyFinish.entries.firstOrNull { it.name == vm.vehicle?.alloyFinish }, onPick = vm::setAlloyFinish)
                     Text(
                         "Photo link: " + (link ?: "none yet"),
                         style = MaterialTheme.typography.bodyMedium,
