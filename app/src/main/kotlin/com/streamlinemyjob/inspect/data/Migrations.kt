@@ -233,3 +233,32 @@ val MIGRATION_10_11: Migration = object : Migration(10, 11) {
         for ((id, r) in roles) db.execSQL("INSERT OR IGNORE INTO `export_area_list` (`list_id`, `role`) VALUES (?, ?)", arrayOf<Any?>(id, r.name))
     }
 }
+
+/**
+ * Version 11 to 12 (work sheet change, 15 Dec): the fixes Powerpolish and Touch In are added to the "actions" list (skipped when a fix of that name is
+ * already there, removed or not; a removed one is brought back), they fit the Wheels and Panels steps, and the damage type Kerbed is marked removed.
+ * No table changes. Every finding is kept.
+ */
+val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        var end = 0
+        db.query("SELECT COUNT(*) FROM `tag_value` WHERE `list_id` = 'actions' AND `removed` = 0").use { if (it.moveToNext()) end = it.getInt(0) }
+        for ((id, name) in listOf("action-powerpolish" to "Powerpolish", "action-touch-in" to "Touch In")) {
+            val key = name.lowercase()
+            var existing: String? = null
+            db.query("SELECT `id` FROM `tag_value` WHERE `list_id` = 'actions' AND `name_key` = ?", arrayOf<Any?>(key)).use { if (it.moveToNext()) existing = it.getString(0) }
+            val valueId = existing ?: id
+            if (existing == null) {
+                var listThere = false
+                db.query("SELECT 1 FROM `tag_list` WHERE `id` = 'actions'").use { listThere = it.moveToNext() }
+                if (!listThere) return
+                db.execSQL("INSERT INTO `tag_value` (`id`, `list_id`, `name`, `name_key`, `position`, `removed`) VALUES (?, 'actions', ?, ?, ?, 0)", arrayOf<Any?>(id, name, key, end))
+                end++
+                for (step in listOf("WHEELS", "PANELS")) db.execSQL("INSERT OR IGNORE INTO `fast_value_fit` (`value_id`, `step`) VALUES (?, ?)", arrayOf<Any?>(valueId, step))
+            } else {
+                db.execSQL("UPDATE `tag_value` SET `removed` = 0, `position` = ? WHERE `id` = ? AND `removed` = 1", arrayOf<Any?>(end, valueId))
+            }
+        }
+        db.execSQL("UPDATE `tag_value` SET `removed` = 1 WHERE `id` = 'damage-kerbed'")
+    }
+}

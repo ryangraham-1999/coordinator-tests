@@ -20,14 +20,14 @@ class WorkSheetTest {
         areaRoles = mapOf(alloys to AreaRole.ALLOYS, interior to AreaRole.OFF),
     )
 
-    private fun f(list: String, part: String, damageId: String?, damage: String?, people: List<String> = emptyList(), noAction: Boolean = false) =
-        SheetFinding(list, part, damageId, damage, noAction, people)
+    private fun f(list: String, part: String, damageId: String?, damage: String?, people: List<String> = emptyList(), noAction: Boolean = false, fix: String? = null) =
+        SheetFinding(list, part, damageId, damage, noAction, people, fix)
 
     private val example1Findings = listOf(
         f(panels, "Bonnet", "d-scuff", "Scuff", listOf("Sam Smart")),
         f(panels, "PS mirror", "d-chip", "Chip"),
-        f(panels, "DSF door", "d-scratch", "Scratch", listOf("Sam Smart")),
-        f(panels, "PSF wing", "d-dent", "Dent", listOf("Bodyshop Ltd")),
+        f(panels, "DSF door", "d-scratch", "Scratch", listOf("Sam Smart"), fix = "SMART repair"),
+        f(panels, "PSF wing", "d-dent", "Dent", listOf("Bodyshop Ltd"), fix = "Paint (bodyshop)"),
         f(alloys, "DSF", "d-kerb", "Kerbed", listOf("Alloy Co")),
         f(alloys, "PSR", "d-kerb", "Kerbed", listOf("Alloy Co")),
         f(panels, "Windscreen", "d-crack", "Crack", noAction = true),
@@ -54,7 +54,7 @@ class WorkSheetTest {
         assertEquals(
             cells(
                 0 to "AB12CDE", 1 to "Valet", 2 to "Bonnet scuff", 3 to "PS mirror chip",
-                4 to "Sam Smart, Bodyshop Ltd", 5 to "DSF door scratch, PSF wing dent", 8 to "DC - DSF, DC - PSR",
+                4 to "Sam Smart, Bodyshop Ltd", 5 to "SMART repair - Scratch - DSF door; Paint (bodyshop) - Dent - PSF wing", 8 to "DC - DSF, DC - PSR",
                 12 to "https://example.org/folder",
             ),
             row.cells,
@@ -75,7 +75,7 @@ class WorkSheetTest {
         val before = WorkSheet.buildRow(car, rules)
         val added = car.copy(findings = example1Findings + f(panels, "Rear bumper", "d-dent", "Dent", listOf("PDR Pete")))
         val after = WorkSheet.buildRow(added, rules)
-        assertEquals("DSF door scratch, PSF wing dent, Rear bumper dent", after.cells[5])
+        assertEquals("SMART repair - Scratch - DSF door; Paint (bodyshop) - Dent - PSF wing; Dent - Rear bumper", after.cells[5])
         assertNotEquals(before.hash, after.hash)
         // a vehicle note is not part of the input at all, so the same input gives the same hash
         assertEquals(before.hash, WorkSheet.buildRow(car.copy(), rules).hash)
@@ -93,7 +93,7 @@ class WorkSheetTest {
     fun noActionIsLeftOffButNotChosenStaysOn() {
         val car = SheetCar("K2", null, null, listOf(f(panels, "Boot", "d-dent", "Dent", noAction = true), f(panels, "Roof", "d-dent", "Dent")))
         val row = WorkSheet.buildRow(car, rules)
-        assertEquals("Roof dent", row.cells[5])
+        assertEquals("Dent - Roof", row.cells[5])
         assertEquals("", row.cells[4])
     }
 
@@ -130,7 +130,7 @@ class WorkSheetTest {
                 val d = if (rnd.nextInt(5) == 0) null else damages[rnd.nextInt(damages.size)]
                 SheetFinding(
                     lists[rnd.nextInt(lists.size)], word(), d, d?.let { word() }, rnd.nextInt(6) == 0,
-                    List(rnd.nextInt(3)) { word() },
+                    List(rnd.nextInt(3)) { word() }, if (rnd.nextBoolean()) word() else null,
                 )
             }
             val car = SheetCar(word().uppercase().filter { it.isLetterOrDigit() }.ifEmpty { "R" }, finish, link, findings)
@@ -147,7 +147,7 @@ class WorkSheetTest {
             val al = live.filter(isAlloy).map { (finish?.let { f -> f.text + " - " } ?: "") + it.partName }.distinct()
             val expected = listOf(
                 car.regKey, if (pp.isNotEmpty() || ti.isNotEmpty()) "Valet" else "", pp.joinToString(", "), ti.joinToString(", "),
-                body.flatMap { it.fixPeople }.distinct().joinToString(", "), body.joinToString(", ") { text(it) },
+                body.flatMap { it.fixPeople }.distinct().joinToString(", "), body.joinToString("; ") { b -> listOfNotNull(b.fixName?.takeIf { it.isNotBlank() }, b.damageName?.takeIf { it.isNotBlank() }, b.partName).joinToString(" - ") },
                 "", "", al.joinToString(", "), "", "", "", link ?: "",
             )
             assertEquals("seed ${TestRandom.runSeed}", expected, row.cells)
@@ -157,11 +157,48 @@ class WorkSheetTest {
     }
 
     @Test
+    fun aScratchGoesByItsFixAndNothingElseDoes() {
+        val rules = WorkSheet.Rules(emptyMap(), emptyMap(), WorkSheetSeed.FIX_GROUPS, setOf("d-scratch"))
+        fun row(vararg fs: SheetFinding) = WorkSheet.buildRow(SheetCar("R1", null, null, fs.toList()), rules).cells
+        val pp = row(f("l", "Bonnet", "d-scratch", "Scratch", fix = " POWERPOLISH "))
+        assertEquals("Bonnet scratch", pp[2]); assertEquals("", pp[3]); assertEquals("", pp[5]); assertEquals("Valet", pp[1])
+        val ti = row(f("l", "Bonnet", "d-scratch", "Scratch", fix = "Touch In"))
+        assertEquals("", ti[2]); assertEquals("Bonnet scratch", ti[3]); assertEquals("", ti[5])
+        // a scratch with another fix, or none, is body work; another damage with the Powerpolish fix stays body work
+        assertEquals("SMART repair - Scratch - Bonnet", row(f("l", "Bonnet", "d-scratch", "Scratch", fix = "SMART repair"))[5])
+        assertEquals("Scratch - Bonnet", row(f("l", "Bonnet", "d-scratch", "Scratch"))[5])
+        assertEquals("Powerpolish - Dent - Roof", row(f("l", "Roof", "d-dent", "Dent", fix = "Powerpolish"))[5])
+    }
+
+    @Test
+    fun scuffIsAlwaysPowerpolishAndChipAlwaysTouchInWhateverTheFix() {
+        val rules = WorkSheet.Rules(mapOf("d-scuff" to DamageGroup.POWERPOLISH, "d-chip" to DamageGroup.TOUCH_IN), emptyMap())
+        val cells = WorkSheet.buildRow(
+            SheetCar("R1", null, null, listOf(f("l", "Bonnet", "d-scuff", "Scuff", fix = "Touch In"), f("l", "Roof", "d-chip", "Chip", fix = "Powerpolish"))), rules,
+        ).cells
+        assertEquals("Bonnet scuff", cells[2]); assertEquals("Roof chip", cells[3]); assertEquals("", cells[5])
+    }
+
+    @Test
+    fun bodyWorkFindingsAreFixDamagePartJoinedBySemicolonsAndMissingPiecesAreLeftOut() {
+        val cells = WorkSheet.buildRow(
+            SheetCar("R1", null, null, listOf(
+                f("l", "Rear bumper", "d-tear", "Tear", fix = "Smart repair"),
+                f("l", "Bonnet", "d-dent", "Dent", fix = "Dent removal (PDR)"),
+                f("l", "Roof", null, null, fix = "Bodyshop"),
+                f("l", "Door", "d-crack", "Crack"),
+            )),
+            WorkSheet.Rules(emptyMap(), emptyMap()),
+        ).cells
+        assertEquals("Smart repair - Tear - Rear bumper; Dent removal (PDR) - Dent - Bonnet; Bodyshop - Roof; Crack - Door", cells[5])
+    }
+
+    @Test
     fun renamingOrAddingListsAndDamagesChangesNothingInTheCode() {
         // the same finding goes to a different column purely because the rules changed
         val x = f("any-list", "Roof", "any-damage", "Hail")
         val car = SheetCar("R1", null, null, listOf(x))
-        assertEquals("Roof hail", WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), emptyMap())).cells[5])
+        assertEquals("Hail - Roof", WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), emptyMap())).cells[5])
         assertEquals("Roof hail", WorkSheet.buildRow(car, WorkSheet.Rules(mapOf("any-damage" to DamageGroup.TOUCH_IN), emptyMap())).cells[3])
         assertEquals("Roof", WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), mapOf("any-list" to AreaRole.ALLOYS))).cells[8])
         assertEquals(cells(0 to "R1"), WorkSheet.buildRow(car, WorkSheet.Rules(emptyMap(), mapOf("any-list" to AreaRole.OFF))).cells)

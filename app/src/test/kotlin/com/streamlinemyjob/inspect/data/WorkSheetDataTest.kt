@@ -49,6 +49,34 @@ class WorkSheetDataTest {
     }
 
     @Test
+    fun aVersion11DatabaseUpgradesToTwelveAddingTwoFixesAndRemovingKerbedAndKeepsItsData() {
+        val name = "fix-migration-${UUID.randomUUID()}.db"
+        helper.createDatabase(name, 11).use { db ->
+            db.execSQL("INSERT INTO vehicle (id, reg_display, reg_key, created_at, vehicle_type) VALUES ('v1', 'AB12 CDE', 'AB12CDE', 1, 'car')")
+            for ((i, l) in listOf("actions" to "ACTION", "damage" to "DAMAGE").withIndex()) {
+                db.execSQL("INSERT INTO tag_list (id, role, name, name_key, position, removed, vehicle_type) VALUES ('${l.first}', '${l.second}', '${l.first}', '${l.first}', $i, 0, 'car')")
+            }
+            // the owner already added "Touch In" himself (removed); Powerpolish is missing; Kerbed is there
+            db.execSQL("INSERT INTO tag_value (id, list_id, name, name_key, position, removed) VALUES ('own-touch', 'actions', 'Touch In', 'touch in', 0, 1)")
+            db.execSQL("INSERT INTO tag_value (id, list_id, name, name_key, position, removed) VALUES ('action-smart', 'actions', 'SMART repair', 'smart repair', 0, 0)")
+            db.execSQL("INSERT INTO tag_value (id, list_id, name, name_key, position, removed) VALUES ('damage-kerbed', 'damage', 'Kerbed', 'kerbed', 0, 0)")
+        }
+        helper.runMigrationsAndValidate(name, 12, true, MIGRATION_11_12).use { db ->
+            fun rows(sql: String): Set<String> = HashSet<String>().also { out ->
+                db.query(sql).use { c -> while (c.moveToNext()) out.add((0 until c.columnCount).joinToString("|") { c.getString(it) ?: "null" }) }
+            }
+            assertEquals(
+                setOf("action-powerpolish|Powerpolish|1|0", "own-touch|Touch In|2|0", "action-smart|SMART repair|0|0"),
+                rows("SELECT id, name, position, removed FROM tag_value WHERE list_id = 'actions'"),
+            )
+            assertEquals(setOf("action-powerpolish|PANELS", "action-powerpolish|WHEELS"), rows("SELECT value_id, step FROM fast_value_fit"))
+            assertEquals(setOf("damage-kerbed|1"), rows("SELECT id, removed FROM tag_value WHERE list_id = 'damage'"))
+            assertEquals(setOf("v1"), rows("SELECT id FROM vehicle"))
+        }
+        context.deleteDatabase(name)
+    }
+
+    @Test
     fun aVersion10DatabaseUpgradesToElevenSeededOnlyWhereTheIdsExistAndKeepsItsData() {
         val name = "sheet-migration-${UUID.randomUUID()}.db"
         helper.createDatabase(name, 10).use { db ->
@@ -129,7 +157,7 @@ class WorkSheetDataTest {
             add(old, "panels-front-bumper", "damage-dent", ActionChoice.NoAction)
             add(new, "panels-grille", "damage-scuff", ActionChoice.Value("action-smart"))
             add(new, "panels-ds-headlight", "damage-dent", ActionChoice.NoAction)
-            add(new, "alloys-dsf", "damage-kerbed", ActionChoice.NotChosen)
+            add(new, "alloys-dsf", "damage-scratch", ActionChoice.NotChosen)
             assertTrue(t.repo.setAlloyFinish(v, "DC") is Ok)
             assertTrue(t.repo.setPhotoLink(v, "  https://example.org/f  ") is Ok)
             val car = t.repo.sheetCar(v)!!

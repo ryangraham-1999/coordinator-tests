@@ -442,10 +442,11 @@ class Repository(
         val items = newest?.let { insp ->
             findings.forInspection(insp.id).sortedWith(compareBy<Finding> { it.createdAt }.thenBy { it.id }).map { f ->
                 val area = values.getValue(f.areaValueId)
+                val fixName = f.actionValueId?.let { values[it]?.name }
                 val fixPeople = f.actionValueId?.let { a ->
                     contractors.forAction(a).filter { it.isDefault }.mapNotNull { peopleById[it.personId]?.name }
                 } ?: emptyList()
-                SheetFinding(area.listId, area.name, f.damageValueId, f.damageValueId?.let { values[it]?.name }, f.noAction, fixPeople)
+                SheetFinding(area.listId, area.name, f.damageValueId, f.damageValueId?.let { values[it]?.name }, f.noAction, fixPeople, fixName)
             }
         } ?: emptyList()
         SheetCar(v.regKey, AlloyFinish.entries.firstOrNull { it.name == v.alloyFinish }, v.photoLink, items)

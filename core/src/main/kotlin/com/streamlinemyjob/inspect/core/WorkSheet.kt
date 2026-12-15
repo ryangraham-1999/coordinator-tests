@@ -27,6 +27,8 @@ data class SheetFinding(
     val damageName: String?,
     val noAction: Boolean,
     val fixPeople: List<String>,
+    /** The name of the finding's fix; null when it has none (the fix names Powerpolish and Touch In decide a scratch's column). */
+    val fixName: String? = null,
 )
 
 /** One car with the findings of its newest inspection (empty when it has none). */
@@ -78,7 +80,22 @@ object WorkSheet {
     data class Rules(
         val damageGroups: Map<String, DamageGroup>,
         val areaRoles: Map<String, AreaRole>,
+        /** Fix name (trimmed, lower case) to column, for the damages in [byFixDamages]; fixed, not a setting. */
+        val fixGroups: Map<String, DamageGroup> = WorkSheetSeed.FIX_GROUPS,
+        val byFixDamages: Set<String> = WorkSheetSeed.BY_FIX_DAMAGES,
     )
+
+    /** Body work text: `<fix> - <damage> - <part>`, leaving out what is not picked (ryan 15 Dec). */
+    fun bodyWorkText(f: SheetFinding): String =
+        listOfNotNull(f.fixName?.takeIf { it.isNotBlank() }, f.damageName?.takeIf { it.isNotBlank() }, f.partName).joinToString(" - ")
+
+    const val BODY_WORK_SEPARATOR = "; "
+
+    private fun groupOf(f: SheetFinding, rules: Rules): DamageGroup? {
+        val id = f.damageId ?: return null
+        rules.damageGroups[id]?.let { return it }
+        return if (id in rules.byFixDamages) f.fixName?.let { rules.fixGroups[it.trim().lowercase(Locale.ROOT)] } else null
+    }
 
     /** `<part> <damage>`, the damage in lower case; just the part when no damage is picked (4.5). */
     fun findingText(f: SheetFinding): String =
@@ -103,11 +120,11 @@ object WorkSheet {
                 }
                 null -> Unit
             }
-            when (f.damageId?.let { rules.damageGroups[it] }) {
+            when (groupOf(f, rules)) {
                 DamageGroup.POWERPOLISH -> powerpolish += findingText(f)
                 DamageGroup.TOUCH_IN -> touchIn += findingText(f)
                 null -> {
-                    bodyWork += findingText(f)
+                    bodyWork += bodyWorkText(f)
                     people += f.fixPeople
                 }
             }
@@ -119,7 +136,7 @@ object WorkSheet {
                 Source.POWERPOLISH -> powerpolish.joinToString(SEPARATOR)
                 Source.TOUCH_IN -> touchIn.joinToString(SEPARATOR)
                 Source.BODY_WORK_PEOPLE -> distinct(people).joinToString(SEPARATOR)
-                Source.BODY_WORK -> bodyWork.joinToString(SEPARATOR)
+                Source.BODY_WORK -> bodyWork.joinToString(BODY_WORK_SEPARATOR)
                 Source.ALLOYS -> distinct(alloys).joinToString(SEPARATOR)
                 Source.PHOTO_LINK -> car.photoLink ?: ""
                 Source.EMPTY -> ""
@@ -147,6 +164,9 @@ object WorkSheet {
 /** The work sheet settings a database starts with (designs/stage-7-work-sheet-export.md 4.3): ids appear here and in the migration only. */
 object WorkSheetSeed {
     val DAMAGE_GROUPS: List<Pair<String, DamageGroup>> = listOf("damage-scuff" to DamageGroup.POWERPOLISH, "damage-chip" to DamageGroup.TOUCH_IN)
+    /** Scuff is always Powerpolish and Chip always Touch In (the DAMAGE_GROUPS above; no screen changes them). A scratch goes by its fix: the fix named Powerpolish or Touch In, names compared trimmed and in lower case (ryan 15 Dec). */
+    val FIX_GROUPS: Map<String, DamageGroup> = mapOf("powerpolish" to DamageGroup.POWERPOLISH, "touch in" to DamageGroup.TOUCH_IN)
+    val BY_FIX_DAMAGES: Set<String> = setOf("damage-scratch")
     val AREA_ROLES: List<Pair<String, AreaRole>> = listOf("alloys" to AreaRole.ALLOYS, "interior" to AreaRole.OFF)
 
     /** The seed rows for a database that has exactly these lists and values (a removed one still counts); a seed id that does not exist gets no row. */
