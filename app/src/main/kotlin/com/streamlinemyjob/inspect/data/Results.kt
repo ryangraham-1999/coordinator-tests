@@ -75,6 +75,10 @@ sealed interface TapResult {
 object RepoCodes {
     /** A fast mode step code that is not INTERIOR, WHEELS or PANELS (version 10). */
     const val BAD_STEP = "BAD_STEP"
+    /** A work sheet group, area role or alloy finish code that is not one of the allowed (version 11). */
+    const val BAD_GROUP = "BAD_GROUP"
+    const val BAD_ROLE = "BAD_ROLE"
+    const val BAD_FINISH = "BAD_FINISH"
     /** A vehicle note with no text. */
     const val NOTE_EMPTY = "NOTE_EMPTY"
     const val ROLE_MISMATCH = "ROLE_MISMATCH"

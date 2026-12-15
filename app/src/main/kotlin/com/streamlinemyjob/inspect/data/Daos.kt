@@ -19,6 +19,18 @@ interface VehicleDao {
 }
 
 @Dao
+interface WorkSheetDao {
+    @Query("SELECT * FROM export_damage_group ORDER BY value_id") fun damageGroups(): List<ExportDamageGroup>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putDamageGroup(row: ExportDamageGroup)
+    @Query("DELETE FROM export_damage_group WHERE value_id = :valueId") fun deleteDamageGroup(valueId: String)
+    @Query("SELECT * FROM export_area_list ORDER BY list_id") fun areaLists(): List<ExportAreaList>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putAreaList(row: ExportAreaList)
+    @Query("DELETE FROM export_area_list WHERE list_id = :listId") fun deleteAreaList(listId: String)
+    @Query("SELECT * FROM export_mark ORDER BY vehicle_id") fun marks(): List<ExportMark>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putMark(row: ExportMark)
+}
+
+@Dao
 interface VehicleNoteDao {
     @Insert fun insert(note: VehicleNote)
     @Update fun update(note: VehicleNote)

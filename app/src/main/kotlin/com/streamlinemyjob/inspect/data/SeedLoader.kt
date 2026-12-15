@@ -2,6 +2,7 @@ package com.streamlinemyjob.inspect.data
 
 import android.content.Context
 import com.streamlinemyjob.inspect.core.FastModeSeed
+import com.streamlinemyjob.inspect.core.WorkSheetSeed
 import com.streamlinemyjob.inspect.core.Role
 import com.streamlinemyjob.inspect.core.Seed
 import com.streamlinemyjob.inspect.core.Text
@@ -54,6 +55,11 @@ object SeedLoader {
             val fast = db.fastModeDao()
             steps.forEach { (id, step, on) -> fast.putListStep(FastListStepRow(id, step.code, on)) }
             fits.forEach { (id, step) -> fast.putFit(FastValueFit(id, step.code)) }
+            // the work sheet export's starting rows (stage 7 design 4.3)
+            val (groups, roles) = WorkSheetSeed.rowsFor(seed.lists.map { it.id }.toSet(), seed.lists.flatMap { l -> l.values.map { it.id } }.toSet())
+            val sheet = db.workSheetDao()
+            groups.forEach { (id, g) -> sheet.putDamageGroup(ExportDamageGroup(id, g.name)) }
+            roles.forEach { (id, r) -> sheet.putAreaList(ExportAreaList(id, r.name)) }
             true
         }
     }

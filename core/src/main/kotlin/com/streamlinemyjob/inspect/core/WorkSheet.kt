@@ -138,3 +138,13 @@ object WorkSheet {
             .digest(cells.joinToString(HASH_SEPARATOR.toString()).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 }
+
+/** The work sheet settings a database starts with (designs/stage-7-work-sheet-export.md 4.3): ids appear here and in the migration only. */
+object WorkSheetSeed {
+    val DAMAGE_GROUPS: List<Pair<String, DamageGroup>> = listOf("damage-scuff" to DamageGroup.POWERPOLISH, "damage-chip" to DamageGroup.TOUCH_IN)
+    val AREA_ROLES: List<Pair<String, AreaRole>> = listOf("alloys" to AreaRole.ALLOYS, "interior" to AreaRole.OFF)
+
+    /** The seed rows for a database that has exactly these lists and values (a removed one still counts); a seed id that does not exist gets no row. */
+    fun rowsFor(listIds: Set<String>, valueIds: Set<String>): Pair<List<Pair<String, DamageGroup>>, List<Pair<String, AreaRole>>> =
+        DAMAGE_GROUPS.filter { it.first in valueIds } to AREA_ROLES.filter { it.first in listIds }
+}

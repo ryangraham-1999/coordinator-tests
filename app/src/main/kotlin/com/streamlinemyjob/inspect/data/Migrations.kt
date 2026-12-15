@@ -1,6 +1,7 @@
 package com.streamlinemyjob.inspect.data
 
 import com.streamlinemyjob.inspect.core.FastModeSeed
+import com.streamlinemyjob.inspect.core.WorkSheetSeed
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -199,5 +200,36 @@ val MIGRATION_9_10: Migration = object : Migration(9, 10) {
         for ((id, step) in fits) {
             db.execSQL("INSERT OR IGNORE INTO `fast_value_fit` (`value_id`, `step`) VALUES (?, ?)", arrayOf<Any?>(id, step.code))
         }
+    }
+}
+
+/**
+ * Version 10 to 11 (work sheet export, stage 7 design 4.3): `vehicle.photo_link` and `vehicle.alloy_finish` (empty for every car), and the tables
+ * `export_damage_group`, `export_area_list` and `export_mark`, the first two seeded from [WorkSheetSeed] for the values and lists the database has
+ * (a removed one counts; one that does not exist gets no row). No `export_mark` rows, so every inspected car starts as changed. Every row is kept.
+ */
+val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `vehicle` ADD COLUMN `photo_link` TEXT")
+        db.execSQL("ALTER TABLE `vehicle` ADD COLUMN `alloy_finish` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `export_damage_group` (`value_id` TEXT NOT NULL, `grp` TEXT NOT NULL, PRIMARY KEY(`value_id`), " +
+                "FOREIGN KEY(`value_id`) REFERENCES `tag_value`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `export_area_list` (`list_id` TEXT NOT NULL, `role` TEXT NOT NULL, PRIMARY KEY(`list_id`), " +
+                "FOREIGN KEY(`list_id`) REFERENCES `tag_list`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `export_mark` (`vehicle_id` TEXT NOT NULL, `exported_at` INTEGER NOT NULL, `row_hash` TEXT NOT NULL, PRIMARY KEY(`vehicle_id`), " +
+                "FOREIGN KEY(`vehicle_id`) REFERENCES `vehicle`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        val listIds = HashSet<String>()
+        db.query("SELECT `id` FROM `tag_list`").use { while (it.moveToNext()) listIds.add(it.getString(0)) }
+        val valueIds = HashSet<String>()
+        db.query("SELECT `id` FROM `tag_value`").use { while (it.moveToNext()) valueIds.add(it.getString(0)) }
+        val (groups, roles) = WorkSheetSeed.rowsFor(listIds, valueIds)
+        for ((id, g) in groups) db.execSQL("INSERT OR IGNORE INTO `export_damage_group` (`value_id`, `grp`) VALUES (?, ?)", arrayOf<Any?>(id, g.name))
+        for ((id, r) in roles) db.execSQL("INSERT OR IGNORE INTO `export_area_list` (`list_id`, `role`) VALUES (?, ?)", arrayOf<Any?>(id, r.name))
     }
 }
