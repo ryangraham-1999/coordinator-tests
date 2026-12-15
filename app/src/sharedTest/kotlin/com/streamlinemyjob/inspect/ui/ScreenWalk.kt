@@ -67,6 +67,7 @@ object ScreenWalk {
         Entry(Routes.BACKUP, "backup") { nav, _ -> nav.navigate(Routes.BACKUP) },
         Entry(Routes.INSPECTION_TYPES, "inspection-types") { nav, _ -> nav.navigate(Routes.INSPECTION_TYPES) },
         Entry(Routes.FAST_MODE_SETTINGS, "fast-mode-settings") { nav, _ -> nav.navigate(Routes.FAST_MODE_SETTINGS) },
+        Entry(Routes.WORK_SHEET_SETTINGS, "work-sheet-settings") { nav, _ -> nav.navigate(Routes.WORK_SHEET_SETTINGS) },
         Entry(Routes.LIST_EDITOR, "list-editor") { nav, w -> nav.navigate(Routes.listEditor(w.listId)) },
         Entry(Routes.REGION_LINKS, "region-links") { nav, _ -> nav.navigate(Routes.REGION_LINKS) },
         Entry(Routes.PHOTO_FOLDER, "photo-folder") { nav, _ -> nav.navigate(Routes.photoFolder(changing = true)) },

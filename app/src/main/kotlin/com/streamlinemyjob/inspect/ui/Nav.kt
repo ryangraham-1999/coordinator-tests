@@ -29,6 +29,7 @@ object Routes {
     const val BACKUP = "backup"
     const val INSPECTION_TYPES = "inspection-types"
     const val FAST_MODE_SETTINGS = "settings/fast-mode"
+    const val WORK_SHEET_SETTINGS = "settings/work-sheet"
     const val PHOTO_FOLDER = "photo-folder?changing={changing}&then={then}&gallery={gallery}"
     const val CAMERA = "camera/{findingId}"
     const val FAST = "fast/{inspectionId}?tab={tab}"
@@ -181,12 +182,14 @@ fun CoordinatorNav(container: AppContainer, nav: NavHostController = rememberNav
                 openBackup = { nav.navigate(Routes.BACKUP) },
                 openInspectionTypes = { nav.navigate(Routes.INSPECTION_TYPES) },
                 openFastMode = { nav.navigate(Routes.FAST_MODE_SETTINGS) },
+                openWorkSheet = { nav.navigate(Routes.WORK_SHEET_SETTINGS) },
             )
         }
         composable(Routes.THEME) { ThemeScreen(container) }
         composable(Routes.BACKUP) { BackupScreen(container) }
         composable(Routes.INSPECTION_TYPES) { InspectionTypesScreen(container) }
         composable(Routes.FAST_MODE_SETTINGS) { FastModeSettingsScreen(container) }
+        composable(Routes.WORK_SHEET_SETTINGS) { WorkSheetSettingsScreen(container) }
         composable(Routes.WHO_DOES_WHAT) { WhoDoesWhatScreen(container) }
         composable(Routes.PHOTO_FOLDER, arguments = listOf(optional("changing"), optional("then"), optional("gallery"))) { entry ->
             val then = entry.arguments?.getString("then")

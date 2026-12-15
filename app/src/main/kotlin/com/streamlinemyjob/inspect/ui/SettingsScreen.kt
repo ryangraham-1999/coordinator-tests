@@ -133,7 +133,7 @@ private fun SectionHeading(id: String, text: String) {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}, openInspectionTypes: () -> Unit = {}, openFastMode: () -> Unit = {}) {
+fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegionLinks: () -> Unit, openPhotoFolder: () -> Unit = {}, openWhoDoesWhat: () -> Unit = {}, openTheme: () -> Unit = {}, openBackup: () -> Unit = {}, openInspectionTypes: () -> Unit = {}, openFastMode: () -> Unit = {}, openWorkSheet: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
     ScreenFrame(title = "Settings") {
@@ -177,6 +177,13 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                 TapRow(onClick = openFastMode, modifier = Modifier.testTag("open-fast-mode")) {
                     Text("Fast mode", style = MaterialTheme.typography.titleMedium)
                     Text("Which lists, damage types and fixes each step offers", style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+            item(key = "work-sheet") {
+                TapRow(onClick = openWorkSheet, modifier = Modifier.testTag("open-work-sheet-settings")) {
+                    Text("Work sheet export", style = MaterialTheme.typography.titleMedium)
+                    Text("Which damage types go in Powerpolish or Touch In, and which lists are alloys", style = MaterialTheme.typography.bodyMedium)
                 }
                 HorizontalDivider()
             }
