@@ -46,6 +46,7 @@ class HomeMenuTest {
     private fun screenTag(item: HomeItem): String = when (item.id) {
         "cars" -> "vehicle-search"
         "people" -> "person-new"
+        "work-sheet" -> "sheet-scroll"
         "settings" -> "settings-scroll"
         else -> throw AssertionError("home item ${item.id} has no known screen in HomeMenuTest")
     }

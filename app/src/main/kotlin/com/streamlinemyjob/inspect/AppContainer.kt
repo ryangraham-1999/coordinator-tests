@@ -141,6 +141,28 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
      */
     @Volatile var outsideOverride: com.streamlinemyjob.inspect.people.Outside? = null
 
+    /**
+     * Debug hook (stage 7 design 4.6): when set, the Work sheet screen's Make file goes here instead of to the share sheet
+     * (null = the real [com.streamlinemyjob.inspect.export.AndroidFileSharer] on the screen's activity).
+     */
+    @Volatile var sharerOverride: com.streamlinemyjob.inspect.export.FileSharer? = null
+
+    /** What Make file hands the file to, on a screen whose context is [context]. */
+    fun sharer(context: Context): com.streamlinemyjob.inspect.export.FileSharer =
+        sharerOverride ?: com.streamlinemyjob.inspect.export.AndroidFileSharer(context)
+
+    /** Debug hook (stage 7 design 4.8): what "Paste link" reads when set, in place of the phone's clipboard (null = the real clipboard). */
+    @Volatile var clipboardOverride: String? = null
+
+    /** Where the car's photos are copied to be shared: `cache/share-photos/` (design 4.8). */
+    val sharePhotosDir: java.io.File get() = java.io.File(appContext.cacheDir, "share-photos")
+
+    /** Where export files are kept: `cache/exports/` (design 4.4). */
+    val exportDir: java.io.File get() = com.streamlinemyjob.inspect.export.WorkSheetFile.dir(appContext.cacheDir)
+
+    /** The phone's clock, for file names and times shown. */
+    fun now(): java.time.LocalDateTime = java.time.LocalDateTime.now(clock)
+
     /** What Call, Text and Email use on a screen whose context is [context]. */
     fun outside(context: Context): com.streamlinemyjob.inspect.people.Outside =
         outsideOverride ?: com.streamlinemyjob.inspect.people.AndroidOutside(context)

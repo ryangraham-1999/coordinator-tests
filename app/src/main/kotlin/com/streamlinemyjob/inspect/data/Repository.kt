@@ -1,6 +1,13 @@
 package com.streamlinemyjob.inspect.data
 
 import com.streamlinemyjob.inspect.core.ActionChoice
+import com.streamlinemyjob.inspect.core.AlloyFinish
+import com.streamlinemyjob.inspect.core.WorkSheetText
+import com.streamlinemyjob.inspect.core.AreaRole
+import com.streamlinemyjob.inspect.core.DamageGroup
+import com.streamlinemyjob.inspect.core.SheetCar
+import com.streamlinemyjob.inspect.core.SheetFinding
+import com.streamlinemyjob.inspect.core.WorkSheet
 import com.streamlinemyjob.inspect.core.Codes
 import com.streamlinemyjob.inspect.core.Dates
 import com.streamlinemyjob.inspect.core.FastConfig
@@ -67,6 +74,7 @@ class Repository(
     private val vehicleNotes = db.vehicleNoteDao()
     private val types = db.inspectionTypeDao()
     private val fast = db.fastModeDao()
+    private val sheet = db.workSheetDao()
 
     private fun newId(): String = UUID.randomUUID().toString()
 
@@ -360,6 +368,118 @@ class Repository(
         if (inspections.get(inspectionId) == null) return@write Refused(RepoCodes.NOT_FOUND, inspectionId)
         if (checked) fast.putCheck(InspectionStepCheck(inspectionId, step, clock.millis())) else fast.deleteCheck(inspectionId, step)
         Ok(inspectionId)
+    }
+
+    // ---- Work sheet export (stage 7 design 4.3, 4.5) ----
+
+    /** The owner's work sheet settings, as the row builder reads them. A row with an unknown code is ignored. */
+    fun workSheetRules(): WorkSheet.Rules = WorkSheet.Rules(
+        sheet.damageGroups().mapNotNull { r -> DamageGroup.entries.firstOrNull { it.name == r.grp }?.let { r.valueId to it } }.toMap(),
+        sheet.areaLists().mapNotNull { r -> AreaRole.entries.firstOrNull { it.name == r.role }?.let { r.listId to it } }.toMap(),
+    )
+
+    /** Puts a damage value in `POWERPOLISH` or `TOUCH_IN`; [group] null = body work (no row). `BAD_GROUP` for any other code, `ROLE_MISMATCH` for a value that is not a damage. */
+    fun setExportDamageGroup(valueId: String, group: String?): Result<String> = write {
+        if (group != null && DamageGroup.entries.none { it.name == group }) return@write Refused(RepoCodes.BAD_GROUP, group)
+        val value = tags.getValue(valueId) ?: return@write Refused(RepoCodes.NOT_FOUND, valueId)
+        if (tags.getList(value.listId)?.role != Role.DAMAGE) return@write Refused(RepoCodes.ROLE_MISMATCH, valueId)
+        if (group == null) sheet.deleteDamageGroup(valueId) else sheet.putDamageGroup(ExportDamageGroup(valueId, group))
+        Ok(valueId)
+    }
+
+    /** Sets what an area list does on the sheet: `ALLOYS` or `OFF`; [role] null = by damage type (no row). `BAD_ROLE` for any other code, `ROLE_MISMATCH` for a list that is not an area list. */
+    fun setExportAreaRole(listId: String, role: String?): Result<String> = write {
+        if (role != null && AreaRole.entries.none { it.name == role }) return@write Refused(RepoCodes.BAD_ROLE, role)
+        val list = tags.getList(listId) ?: return@write Refused(RepoCodes.NOT_FOUND, listId)
+        if (list.role != Role.AREA) return@write Refused(RepoCodes.ROLE_MISMATCH, listId)
+        if (role == null) sheet.deleteAreaList(listId) else sheet.putAreaList(ExportAreaList(listId, role))
+        Ok(listId)
+    }
+
+    /**
+     * Sets a car's photo link (stage 7 4.8): only an `https://` address with no spaces is kept ([WorkSheet.checkLink]), else `BAD_LINK`. Null or blank text clears it.
+     * A new link or none makes the car "changed since last export" on its own, because the link is column M of the row.
+     */
+    fun setPhotoLink(vehicleId: String, link: String?): Result<String> = write {
+        val v = vehicles.get(vehicleId) ?: return@write Refused(RepoCodes.NOT_FOUND, vehicleId)
+        val kept = if (link == null || link.isBlank()) null else WorkSheet.checkLink(link) ?: return@write Refused(RepoCodes.BAD_LINK, link)
+        vehicles.update(v.copy(photoLink = kept))
+        Ok(vehicleId)
+    }
+
+    /** Sets a car's alloy finish, `DC` or `SIL`; null clears it. `BAD_FINISH` for any other code. */
+    fun setAlloyFinish(vehicleId: String, finish: String?): Result<String> = write {
+        if (finish != null && AlloyFinish.entries.none { it.name == finish }) return@write Refused(RepoCodes.BAD_FINISH, finish)
+        val v = vehicles.get(vehicleId) ?: return@write Refused(RepoCodes.NOT_FOUND, vehicleId)
+        vehicles.update(v.copy(alloyFinish = finish))
+        Ok(vehicleId)
+    }
+
+    /** The row last exported for each car, by vehicle id. */
+    fun exportMarks(): Map<String, ExportMark> = sheet.marks().associateBy { it.vehicleId }
+
+    /** Records that these rows were exported now: vehicle id to row hash. A car missing from the database is skipped. */
+    fun markExported(hashes: Map<String, String>): Result<Int> = write {
+        val now = clock.millis()
+        var n = 0
+        for ((id, hash) in hashes.entries.sortedBy { it.key }) {
+            if (vehicles.get(id) == null) continue
+            sheet.putMark(ExportMark(id, now, hash))
+            n++
+        }
+        Ok(n)
+    }
+
+    /**
+     * One car as the row builder reads it: its newest inspection (newest date, then newest `created_at`, then id) and that inspection's findings
+     * in the order they were added. A fix's people are its default person's name (none for no fix, or a fix with no default). Null for an unknown car.
+     */
+    fun sheetCar(vehicleId: String): SheetCar? = db.runInTransaction<SheetCar?> {
+        val v = vehicles.get(vehicleId) ?: return@runInTransaction null
+        val newest = inspections.forVehicle(vehicleId).sortedWith(compareByDescending<Inspection> { it.date }.thenByDescending { it.createdAt }.thenByDescending { it.id }).firstOrNull()
+        val values = tags.allValues().associateBy { it.id }
+        val peopleById = persons.all().associateBy { it.id }
+        val items = newest?.let { insp ->
+            findings.forInspection(insp.id).sortedWith(compareBy<Finding> { it.createdAt }.thenBy { it.id }).map { f ->
+                val area = values.getValue(f.areaValueId)
+                val fixName = f.actionValueId?.let { values[it]?.name }
+                val fixPeople = f.actionValueId?.let { a ->
+                    contractors.forAction(a).filter { it.isDefault }.mapNotNull { peopleById[it.personId]?.name }
+                } ?: emptyList()
+                SheetFinding(area.listId, area.name, f.damageValueId, f.damageValueId?.let { values[it]?.name }, f.noAction, fixPeople, fixName)
+            }
+        } ?: emptyList()
+        SheetCar(v.regKey, AlloyFinish.entries.firstOrNull { it.name == v.alloyFinish }, v.photoLink, items)
+    }
+
+    /**
+     * The cars with at least one inspection, newest inspection first (then reg), each with the row it would export now and where it stands
+     * (stage 7 design 4.6). [zone] turns the stored export time into the phone's date and time.
+     */
+    fun workSheetEntries(zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<SheetEntry> = db.runInTransaction<List<SheetEntry>> {
+        val rules = workSheetRules()
+        val marks = sheet.marks().associateBy { it.vehicleId }
+        vehicles.all().mapNotNull { v ->
+            val newest = inspections.forVehicle(v.id).maxWithOrNull(compareBy<Inspection> { it.date }.thenBy { it.createdAt }.thenBy { it.id }) ?: return@mapNotNull null
+            val row = WorkSheet.buildRow(sheetCar(v.id)!!, rules)
+            val mark = marks[v.id]?.let { java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(it.exportedAt), zone) to it.rowHash }
+            SheetEntry(v.id, v.regDisplay, newest.date, row, WorkSheetText.stateOf(row.hash, mark))
+        }.sortedWith(compareByDescending<SheetEntry> { it.newestDate }.thenBy { it.row.regKey })
+    }
+
+    /** Every photo of the car's newest inspection (newest date, then newest `created_at`), in the order the findings were made. */
+    fun photosForNewestInspection(vehicleId: String): List<Photo> = db.runInTransaction<List<Photo>> {
+        val newest = inspections.forVehicle(vehicleId).maxWithOrNull(compareBy<Inspection> { it.date }.thenBy { it.createdAt }.thenBy { it.id })
+        if (newest == null) emptyList() else photos.forInspection(newest.id)
+    }
+
+    /** The rows to export for [vehicleIds] as they are now, sorted by reg key, each with its vehicle id. A car without an inspection or unknown is skipped. */
+    fun workSheetRowsFor(vehicleIds: Set<String>): List<Pair<String, com.streamlinemyjob.inspect.core.SheetRow>> = db.runInTransaction<List<Pair<String, com.streamlinemyjob.inspect.core.SheetRow>>> {
+        val rules = workSheetRules()
+        vehicleIds.mapNotNull { id ->
+            if (inspections.countForVehicle(id) == 0) return@mapNotNull null
+            sheetCar(id)?.let { id to WorkSheet.buildRow(it, rules) }
+        }.sortedBy { it.second.regKey.uppercase(java.util.Locale.ROOT) }
     }
 
     /** A vehicle's inspections: newest date first, then newest `created_at`. */

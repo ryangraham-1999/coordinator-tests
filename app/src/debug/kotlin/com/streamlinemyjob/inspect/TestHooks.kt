@@ -19,6 +19,8 @@ object TestHooks {
         useGalleryPicks(null)
         useFolderPick(null)
         container.outsideOverride = null
+        container.sharerOverride = null
+        container.clipboardOverride = null
         useCsvPick(null)
         useContactPick(null)
         useLogoPick(null)
@@ -126,6 +128,19 @@ object TestHooks {
     fun useFolderPick(treeUri: android.net.Uri?) {
         container.folderPickOverride = treeUri?.let { tree -> { tree } }
     }
+
+    /** Work sheet export (stage 7 design 6): Make file goes to a recorder that "picks an app" at once when [picks] is true, and never when false (the owner backed out). */
+    fun recordShare(picks: Boolean = true) {
+        container.sharerOverride = com.streamlinemyjob.inspect.export.RecordingSharer(picks)
+    }
+
+    /** What "Paste link" reads instead of the phone's clipboard (stage 7 design 4.8). */
+    fun setClipboard(text: String?) {
+        container.clipboardOverride = text
+    }
+
+    /** The files handed to the share sheet since [recordShare], oldest first. */
+    fun sharedFiles(): List<java.io.File> = (container.sharerOverride as? com.streamlinemyjob.inspect.export.RecordingSharer)?.files.orEmpty()
 
     /** Makes Call, Text and Email record their requests instead of starting another app (4.10). Starts a new, empty record. */
     fun recordOutside() {

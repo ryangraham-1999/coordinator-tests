@@ -60,7 +60,6 @@
       { "id": "damage-dent", "name": "Dent" },
       { "id": "damage-chip", "name": "Chip" },
       { "id": "damage-crack", "name": "Crack" },
-      { "id": "damage-kerbed", "name": "Kerbed" },
       { "id": "damage-corrosion", "name": "Corrosion" },
       { "id": "damage-tear", "name": "Tear" },
       { "id": "damage-stain", "name": "Stain" },
@@ -75,6 +74,8 @@
       { "id": "action-tyre", "name": "Tyre replacement" },
       { "id": "action-trim", "name": "Interior trim repair" },
       { "id": "action-valet", "name": "Valet" },
-      { "id": "action-mechanical", "name": "Mechanical check" } ] }
+      { "id": "action-mechanical", "name": "Mechanical check" },
+      { "id": "action-powerpolish", "name": "Powerpolish" },
+      { "id": "action-touch-in", "name": "Touch In" } ] }
   ]
 }

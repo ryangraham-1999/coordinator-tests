@@ -58,7 +58,7 @@ class FastModeDataTest {
                 assertTrue(FastMode.fixButtons(s, cfg).none { it.valueId == "action-valet" || it.valueId == "action-mechanical" })
                 assertEquals(null, FastMode.fixButtons(s, cfg).first().valueId)
             }
-            assertEquals(listOf("damage-kerbed"), FastMode.damageButtons(FastStep.WHEELS, cfg).map { it.id }.filter { it == "damage-kerbed" })
+            assertEquals(emptyList<String>(), FastMode.damageButtons(FastStep.WHEELS, cfg).map { it.id }.filter { it == "damage-kerbed" })
         }
     }
 

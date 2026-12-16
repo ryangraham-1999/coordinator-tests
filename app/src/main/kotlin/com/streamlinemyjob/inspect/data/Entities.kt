@@ -18,6 +18,10 @@ data class Vehicle(
     @ColumnInfo(name = "created_at") val createdAt: Long,
     /** The vehicle's type (4.27, version 3): a lowercase word; only `car` has a drawing and lists in stage 1. */
     @ColumnInfo(name = "vehicle_type", defaultValue = "'car'") val vehicleType: String = DEFAULT_VEHICLE_TYPE,
+    /** The car's photo folder link on the work sheet export (stage 7, version 11); null when not set. */
+    @ColumnInfo(name = "photo_link") val photoLink: String? = null,
+    /** `DC` or `SIL`, once per car (stage 7, version 11); null when not set. */
+    @ColumnInfo(name = "alloy_finish") val alloyFinish: String? = null,
 )
 
 /** A note on the whole vehicle (version 9). [createdAt] is the time it was added (epoch millis UTC); a note is never edited, so it stays true. */
@@ -307,4 +311,35 @@ data class InspectionStepCheck(
     @ColumnInfo(name = "inspection_id") val inspectionId: String,
     val step: String,
     @ColumnInfo(name = "checked_at") val checkedAt: Long,
+)
+
+/** Work sheet export (stage 7, version 11): which column group a damage type goes to, `POWERPOLISH` or `TOUCH_IN`. No row = body work. */
+@Entity(
+    tableName = "export_damage_group",
+    foreignKeys = [ForeignKey(entity = TagValue::class, parentColumns = ["id"], childColumns = ["value_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class ExportDamageGroup(
+    @PrimaryKey @ColumnInfo(name = "value_id") val valueId: String,
+    val grp: String,
+)
+
+/** Work sheet export (version 11): what an area list does on the sheet, `ALLOYS` or `OFF`. No row = by damage type. */
+@Entity(
+    tableName = "export_area_list",
+    foreignKeys = [ForeignKey(entity = TagList::class, parentColumns = ["id"], childColumns = ["list_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class ExportAreaList(
+    @PrimaryKey @ColumnInfo(name = "list_id") val listId: String,
+    val role: String,
+)
+
+/** Work sheet export (version 11): the row last exported for a car; [exportedAt] is epoch millis UTC, [rowHash] is `WorkSheet.hash`. */
+@Entity(
+    tableName = "export_mark",
+    foreignKeys = [ForeignKey(entity = Vehicle::class, parentColumns = ["id"], childColumns = ["vehicle_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class ExportMark(
+    @PrimaryKey @ColumnInfo(name = "vehicle_id") val vehicleId: String,
+    @ColumnInfo(name = "exported_at") val exportedAt: Long,
+    @ColumnInfo(name = "row_hash") val rowHash: String,
 )

@@ -201,7 +201,6 @@ object FastModeSeed {
         "damage-dent" to setOf(P),
         "damage-chip" to setOf(W, P),
         "damage-crack" to setOf(I, P),
-        "damage-kerbed" to setOf(W),
         "damage-corrosion" to setOf(P),
         "damage-tear" to setOf(I),
         "damage-stain" to setOf(I),
@@ -214,6 +213,8 @@ object FastModeSeed {
         "action-windscreen" to setOf(P),
         "action-tyre" to setOf(W),
         "action-trim" to setOf(I),
+        "action-powerpolish" to setOf(W, P),
+        "action-touch-in" to setOf(W, P),
     )
 
     /** The seed rows for a database that has exactly these lists and values (a removed one still counts: it stays hidden as now). */

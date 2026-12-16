@@ -19,6 +19,18 @@ interface VehicleDao {
 }
 
 @Dao
+interface WorkSheetDao {
+    @Query("SELECT * FROM export_damage_group ORDER BY value_id") fun damageGroups(): List<ExportDamageGroup>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putDamageGroup(row: ExportDamageGroup)
+    @Query("DELETE FROM export_damage_group WHERE value_id = :valueId") fun deleteDamageGroup(valueId: String)
+    @Query("SELECT * FROM export_area_list ORDER BY list_id") fun areaLists(): List<ExportAreaList>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putAreaList(row: ExportAreaList)
+    @Query("DELETE FROM export_area_list WHERE list_id = :listId") fun deleteAreaList(listId: String)
+    @Query("SELECT * FROM export_mark ORDER BY vehicle_id") fun marks(): List<ExportMark>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun putMark(row: ExportMark)
+}
+
+@Dao
 interface VehicleNoteDao {
     @Insert fun insert(note: VehicleNote)
     @Update fun update(note: VehicleNote)
@@ -96,6 +108,9 @@ interface PhotoDao {
     @Query("SELECT * FROM photo WHERE id = :id") fun get(id: String): Photo?
     @Query("SELECT * FROM photo ORDER BY id") fun all(): List<Photo>
     @Query("SELECT * FROM photo WHERE finding_id = :findingId ORDER BY position, id") fun forFinding(findingId: String): List<Photo>
+    /** Every photo of an inspection's findings, in the order the findings were made, then the photos' own order (stage 7 4.8). */
+    @Query("SELECT p.* FROM photo p JOIN finding f ON f.id = p.finding_id WHERE f.inspection_id = :inspectionId ORDER BY f.created_at, f.id, p.position, p.id")
+    fun forInspection(inspectionId: String): List<Photo>
     @Query("SELECT COUNT(*) FROM photo WHERE finding_id = :findingId") fun countForFinding(findingId: String): Int
     /** The number of photos of each finding of an inspection that has any (4.7, `finding-photos`). */
     @Query(

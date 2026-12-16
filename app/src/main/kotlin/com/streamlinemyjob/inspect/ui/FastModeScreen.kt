@@ -62,6 +62,18 @@ class FastModeViewModel(private val container: AppContainer, private val inspect
     var loaded by mutableStateOf(false)
         private set
 
+    /** The car's alloy finish (stage 7 design 4.8a), shown at the top of the Wheels tab. */
+    var alloyFinish by mutableStateOf<com.streamlinemyjob.inspect.core.AlloyFinish?>(null)
+        private set
+
+    fun pickAlloyFinish(finish: com.streamlinemyjob.inspect.core.AlloyFinish?) {
+        val id = vehicleId ?: return
+        viewModelScope.launch {
+            io { container.repository().setAlloyFinish(id, finish?.name) }
+            alloyFinish = finish
+        }
+    }
+
     fun load() {
         viewModelScope.launch {
             val data = io {
@@ -76,9 +88,11 @@ class FastModeViewModel(private val container: AppContainer, private val inspect
                     r.checkedSteps(inspectionId),
                     r.photoCountsForInspection(inspectionId),
                     FastStep.entries.filter { FastMode.areaOffer(it, config).buttons.isNotEmpty() }.toSet(),
+                    com.streamlinemyjob.inspect.core.AlloyFinish.entries.firstOrNull { f -> f.name == inspection?.let { r.vehicle(it.vehicleId)?.alloyFinish } },
                 )
             }
             vehicleId = data.vehicleId
+            alloyFinish = data.alloyFinish
             reg = data.reg
             findings = data.findings
             stepOf = data.stepOf
@@ -97,6 +111,7 @@ class FastModeViewModel(private val container: AppContainer, private val inspect
         val checked: Set<FastStep>,
         val photoCounts: Map<String, Int>,
         val stepsWithButtons: Set<FastStep>,
+        val alloyFinish: com.streamlinemyjob.inspect.core.AlloyFinish?,
     )
 
     /** Steps with a finding in them (a finding belongs to the step its area's list is on). */
@@ -166,6 +181,9 @@ fun FastModeScreen(
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("fast-step:${step.code}")) {
+            if (step == FastStep.WHEELS && vm.vehicleId != null) {
+                Column(Modifier.padding(top = 8.dp).testTag("fast-alloy-finish")) { AlloyFinishRow(vm.alloyFinish, vm::pickAlloyFinish) }
+            }
             val mine = vm.findings.withIndex().filter { vm.stepOf[it.value.finding.id] == step }
             for ((index, resolved) in mine) {
                 Row(

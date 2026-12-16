@@ -106,6 +106,7 @@ object Messages {
         code == Codes.PHONE_TOO_SHORT -> PHONE_TOO_SHORT
         code == Codes.PHONE_TOO_LONG -> PHONE_TOO_LONG
         code == Codes.EMAIL_BAD -> EMAIL_BAD
+        code == RepoCodes.BAD_LINK -> "Not a web link"
         code == RepoCodes.NOTE_EMPTY -> "Type a note first."
         code == Codes.NOTE_TOO_LONG -> "That note is too long (500 characters at most)."
         code == RepoCodes.PERSON_KIND_NOT_PICKED -> PERSON_KIND_NOT_PICKED

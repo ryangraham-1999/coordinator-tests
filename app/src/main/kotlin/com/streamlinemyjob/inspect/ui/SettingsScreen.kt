@@ -243,6 +243,13 @@ fun SettingsScreen(container: AppContainer, openList: (String) -> Unit, openRegi
                 }
                 HorizontalDivider()
             }
+            item(key = "build-number") {
+                Text(
+                    "Build ${com.streamlinemyjob.inspect.BuildConfig.BUILD_NUMBER}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("build-number"),
+                )
+            }
         }
     }
 }

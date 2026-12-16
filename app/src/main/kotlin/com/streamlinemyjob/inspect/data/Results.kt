@@ -75,6 +75,12 @@ sealed interface TapResult {
 object RepoCodes {
     /** A fast mode step code that is not INTERIOR, WHEELS or PANELS (version 10). */
     const val BAD_STEP = "BAD_STEP"
+    /** A work sheet group, area role or alloy finish code that is not one of the allowed (version 11). */
+    const val BAD_GROUP = "BAD_GROUP"
+    const val BAD_ROLE = "BAD_ROLE"
+    const val BAD_FINISH = "BAD_FINISH"
+    /** A photo link that is not an `https://` address (stage 7 4.8). */
+    const val BAD_LINK = "BAD_LINK"
     /** A vehicle note with no text. */
     const val NOTE_EMPTY = "NOTE_EMPTY"
     const val ROLE_MISMATCH = "ROLE_MISMATCH"
@@ -230,3 +236,6 @@ data class PersonCounts(val actions: List<ActionRef>, val promotions: List<Promo
 
 /** What `importPeople` did: [added] people were written; [alreadyThere] matched someone in the phone book now; [repeated] matched an earlier row. */
 data class ImportCounts(val added: Int, val alreadyThere: Int, val repeated: Int)
+
+/** One car on the Work sheet screen (stage 7 design 4.6): [newestDate] is its newest inspection's date (`yyyy-mm-dd`). */
+data class SheetEntry(val vehicleId: String, val regDisplay: String, val newestDate: String, val row: com.streamlinemyjob.inspect.core.SheetRow, val state: com.streamlinemyjob.inspect.core.ExportState)
