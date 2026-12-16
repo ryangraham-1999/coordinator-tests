@@ -65,7 +65,10 @@ class BackupScreenTest {
             compose.click("backup-pick")
             compose.waitForTag("backup-last")
             compose.waitForTag("backup-state").assertTextContains("Backup is on", substring = true)
-            assertTrue("the first copy is in the folder", backupFolder().exists(DbBackup.FILE))
+            // The app writes every copy as: new file, delete old, write old name, delete new file. Switching the backup on is itself a change, so a
+            // second copy follows ~200 ms later, and for a few ms between "delete old" and "write old name" only the new file is there (the app reads
+            // that one first, so nothing is lost). Wait out that moment instead of asserting at it.
+            compose.waitLabelled("the first copy is in the folder") { backupFolder().exists(DbBackup.FILE) }
 
             // A change: the copy follows it within a moment.
             val saved = container.lastBackupAt()
