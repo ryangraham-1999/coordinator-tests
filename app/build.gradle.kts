@@ -18,19 +18,6 @@ val releaseKeyProperties: File =
 val releaseKey: Properties? =
     releaseKeyProperties.takeIf { it.isFile }?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
-// Build number that counts up (1, 2, 3...): the number of commits in the code being built, so every new
-// commit on a branch gives a higher number and a build of merged work is never lower than its parts.
-// Order of sources: SMJ_BUILD_NUMBER, then app/build-number.txt (written by scripts/publish-tests, because
-// the public test repo has no history), then `git rev-list --count HEAD`, then 1.
-val buildNumber: Int =
-    providers.environmentVariable("SMJ_BUILD_NUMBER").orNull?.trim()?.toIntOrNull()
-        ?: file("build-number.txt").takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
-        ?: runCatching {
-            ProcessBuilder("git", "rev-list", "--count", "HEAD").directory(rootDir).redirectErrorStream(true).start()
-                .let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }.toIntOrNull()
-        }.getOrNull()
-        ?: 1
-
 android {
     namespace = "com.streamlinemyjob.inspect"
     compileSdk {
@@ -43,9 +30,8 @@ android {
         applicationId = "com.streamlinemyjob.inspect"
         minSdk = 31
         targetSdk = 34
-        versionCode = buildNumber
-        versionName = "0.1.$buildNumber"
-        buildConfigField("int", "BUILD_NUMBER", "$buildNumber")
+        versionCode = 1
+        versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -82,7 +68,6 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 
     // Test code built into both the JVM tests and the instrumented tests (designs/stage-1-foundation.md 3, 4.15):
