@@ -115,7 +115,8 @@ class FastModeSettingsTest {
         val r = open("fits")
         for (role in listOf(Role.DAMAGE, Role.ACTION)) {
             val c0 = cfg()
-            val value = c0.values.filter { v -> !v.removed && c0.lists.any { it.id == v.listId && it.role == role && !it.removed } }.random(r)
+            // A generated seed may give the action list no values at all (the generator allows it on purpose): nothing to tick then.
+            val value = c0.values.filter { v -> !v.removed && c0.lists.any { it.id == v.listId && it.role == role && !it.removed } }.randomOrNull(r) ?: continue
             for (s in FastStep.entries.shuffled(r)) {
                 val had = FastMode.fits(value.id, s, cfg())
                 scrollTo("fast-fit:${value.id}:${s.code}")
