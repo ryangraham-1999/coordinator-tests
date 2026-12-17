@@ -10,11 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.streamlinemyjob.inspect.export.AndroidFileSharer
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.container
-import com.streamlinemyjob.inspect.ui.ScreenTestSupport.activate
 import com.streamlinemyjob.inspect.ui.ScreenTestSupport.launchHome
-import com.streamlinemyjob.inspect.ui.ScreenTestSupport.scrollListTo
-import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitForTag
-import com.streamlinemyjob.inspect.ui.ScreenTestSupport.waitLabelled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -39,10 +35,10 @@ class SharePhotosIntentTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
     /** Catches the share sheet as the app starts it, keeping the intent, and stops it opening. */
-    private class SheetCatcher(private val action: String = Intent.ACTION_CHOOSER) : Instrumentation.ActivityMonitor() {
+    private class SheetCatcher : Instrumentation.ActivityMonitor() {
         @Volatile var caught: Intent? = null
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
-            if (intent.action != action) return null
+            if (intent.action != Intent.ACTION_CHOOSER) return null
             caught = Intent(intent)
             return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
         }
@@ -119,71 +115,5 @@ class SharePhotosIntentTest {
         val ctx = instrumentation.targetContext.applicationContext
         val chooser = AndroidFileSharer.chooserIntent(ctx, photos(2), "image/jpeg", null)
         assertTrue(chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-    }
-
-    @Test
-    fun sendToOneDriveGoesStraightToOneDriveWithEveryPhotoReadable() {
-        val files = photos(3)
-        val catcher = SheetCatcher(Intent.ACTION_SEND_MULTIPLE)
-        instrumentation.addMonitor(catcher)
-        try {
-            launchHome().use { scenario ->
-                var sent = false
-                scenario.onActivity { activity ->
-                    sent = AndroidFileSharer(android.view.ContextThemeWrapper(activity, activity.theme)).sendTo(AndroidFileSharer.ONEDRIVE, files, "image/jpeg")
-                }
-                assertTrue("sent", sent)
-            }
-        } finally {
-            instrumentation.removeMonitor(catcher)
-        }
-        val send = catcher.caught!!
-        assertEquals("com.microsoft.skydrive", send.`package`)
-        assertEquals(0, send.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
-        assertEquals("image/jpeg", send.type)
-        assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
-        val streams = send.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
-        assertEquals(files.map { it.name }, streams.map { nameOf(it) })
-        assertEquals(3, send.clipData!!.itemCount)
-    }
-
-    @Test
-    fun sendToAnAppNotOnThePhoneSaysNoSoTheShareSheetIsUsed() {
-        val files = photos(2)
-        launchHome().use { scenario ->
-            var sent = true
-            scenario.onActivity { activity -> sent = AndroidFileSharer(activity).sendTo("com.example.not.installed", files, "image/jpeg") }
-            assertEquals(false, sent)
-        }
-    }
-
-    /** The car screen's button, with the real sharer: it goes straight to OneDrive with the car's photos. */
-    @Test
-    fun theCarScreenButtonSendsStraightToOneDrive() {
-        com.streamlinemyjob.inspect.ui.ScreenWalk.prepare(instrumentation.targetContext, com.streamlinemyjob.inspect.ui.ScreenTestSupport.random("onedrive"))
-        val repo = container.repository()
-        val area = repo.fastConfig().let { c -> c.values.first { v -> !v.removed && c.lists.first { it.id == v.listId }.let { it.role == com.streamlinemyjob.inspect.core.Role.AREA && !it.removed } } }
-        val v = (repo.addVehicle("ZZ55 EEE") as com.streamlinemyjob.inspect.data.Ok).value
-        val i = (repo.addInspection(v, "01/12/2026", "100") as com.streamlinemyjob.inspect.data.Ok).value
-        val f = (repo.addFinding(i, area.id, null, com.streamlinemyjob.inspect.core.ActionChoice.NotChosen, null, true) as com.streamlinemyjob.inspect.data.Ok).value
-        repeat(2) { n -> repo.addPhoto(f, byteArrayOf(0xFF.toByte(), 0xD8.toByte(), n.toByte()), 10, 10, 85, false) }
-        container.sharerOverride = null
-        val catcher = SheetCatcher(Intent.ACTION_SEND_MULTIPLE)
-        instrumentation.addMonitor(catcher)
-        try {
-            launchHome()
-            compose.waitForTag("home-tile:cars")
-            instrumentation.runOnMainSync { com.streamlinemyjob.inspect.TestHooks.nav()!!.navigate(Routes.vehicle(v)) }
-            compose.scrollListTo("vehicle-scroll", "photo-share")
-            compose.waitForTag("photo-share")
-            compose.activate("photo-share")
-            compose.waitLabelled("sent to OneDrive") { catcher.caught != null }
-        } finally {
-            instrumentation.removeMonitor(catcher)
-        }
-        val send = catcher.caught!!
-        assertEquals("com.microsoft.skydrive", send.`package`)
-        val streams = send.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
-        assertEquals(listOf("ZZ55EEE 01.jpg", "ZZ55EEE 02.jpg"), streams.map { nameOf(it) })
     }
 }

@@ -152,84 +152,28 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
 
     /**
      * Share photos to OneDrive (design 4.8): copies every photo of the newest inspection to `cache/share-photos/<reg>/` as `<reg> 01.jpg`, `<reg> 02.jpg`...
-     * and sends them together straight to OneDrive (or to the share sheet when OneDrive is not on the phone). The folder is emptied first, so only this car's current photos are there.
+     * and gives them to the share sheet together. The folder is emptied first, so only this car's current photos are there.
      */
     fun sharePhotos(sharer: com.streamlinemyjob.inspect.export.FileSharer) {
         val v = vehicle ?: return
         viewModelScope.launch {
-            val files = io { copyPhotos(v) }
+            val files = io {
+                val photos = container.repository().photosForNewestInspection(vehicleId)
+                val dir = java.io.File(container.sharePhotosDir, v.regKey)
+                dir.deleteRecursively()
+                dir.mkdirs()
+                photos.mapIndexed { i, p ->
+                    java.io.File(dir, "${v.regKey} ${"%02d".format(i + 1)}.jpg").also { f ->
+                        container.photoFolder.open(p.relPath).use { input -> f.outputStream().use { input.copyTo(it) } }
+                    }
+                }
+            }
             if (files.isEmpty()) {
                 sheetMessage = "No photos to share yet."
             } else {
-                // Straight into OneDrive when it is on the phone; otherwise the share sheet.
-                val sent = sharer.sendTo(com.streamlinemyjob.inspect.export.AndroidFileSharer.ONEDRIVE, files, "image/jpeg") || sharer.shareAll(files, "image/jpeg") {}
-                sheetMessage = if (sent) null else "No app could take the photos."
+                sheetMessage = if (sharer.shareAll(files, "image/jpeg") {}) null else "No app could take the photos."
             }
         }
-    }
-
-    /** Copies the newest inspection's photos to `cache/share-photos/<reg>/` as `<reg> 01.jpg`...; the folder is emptied first. Blocks. */
-    private fun copyPhotos(v: Vehicle): List<java.io.File> {
-        val photos = container.repository().photosForNewestInspection(vehicleId)
-        val dir = java.io.File(container.sharePhotosDir, v.regKey)
-        dir.deleteRecursively()
-        dir.mkdirs()
-        return photos.mapIndexed { i, p ->
-            java.io.File(dir, "${v.regKey} ${"%02d".format(i + 1)}.jpg").also { f ->
-                container.photoFolder.open(p.relPath).use { input -> f.outputStream().use { input.copyTo(it) } }
-            }
-        }
-    }
-
-    /** What happened on the last "Save photos to folder", shown under the buttons (not an error). */
-    var saveMessage by mutableStateOf<String?>(null)
-
-    /** The name of the folder photos are saved to, or null before one is picked. */
-    var saveFolderName by mutableStateOf<String?>(container.photoSaveFolder?.let { com.streamlinemyjob.inspect.photo.SafPhotoFolder.nameOf(it) })
-        private set
-
-    /**
-     * The owner picked [picked] in the folder picker: keep access to it ([keep]), remember it, and save the photos there.
-     * Null means the picker was closed with no folder; nothing changes.
-     */
-    fun folderPicked(picked: android.net.Uri?, keep: (android.net.Uri) -> Unit) {
-        if (picked == null) return
-        try {
-            keep(picked)
-        } catch (e: Exception) {
-            saveMessage = null
-            sheetMessage = "That folder can't be saved to. Pick another one."
-            return
-        }
-        container.photoSaveFolder = picked.toString()
-        saveFolderName = com.streamlinemyjob.inspect.photo.SafPhotoFolder.nameOf(picked.toString())
-        savePhotos()
-    }
-
-    /**
-     * Save photos to folder: copies the newest inspection's photos into `<picked folder>/<reg>/` as `<reg> 01.jpg`... Returns false when
-     * no folder has been picked yet (the screen then opens the folder picker).
-     */
-    fun savePhotos(): Boolean {
-        val v = vehicle ?: return true
-        val folder = container.photoSaveFolder ?: return false
-        viewModelScope.launch {
-            val result = io {
-                val files = copyPhotos(v)
-                if (files.isEmpty()) -1
-                else try {
-                    com.streamlinemyjob.inspect.export.PhotoSaver.save(container.appResolver, android.net.Uri.parse(folder), v.regKey, files)
-                } catch (e: java.io.IOException) {
-                    -2
-                }
-            }
-            when (result) {
-                -1 -> { saveMessage = null; sheetMessage = "No photos to save yet." }
-                -2 -> { saveMessage = null; sheetMessage = "Couldn't save to that folder. Tap Change folder and pick it again." }
-                else -> { sheetMessage = null; saveMessage = "Saved $result photo${if (result == 1) "" else "s"} to ${v.regKey} in $saveFolderName." }
-            }
-        }
-        return true
     }
 
     fun addNote() {
@@ -344,26 +288,6 @@ fun VehicleScreen(
                             modifier = Modifier.heightIn(min = 48.dp).testTag("photo-share"),
                         ) { Text("Share photos to OneDrive") }
                     }
-                    // Save photos to folder (17 Dec): the phone's folder picker, where the owner picks their OneDrive folder once.
-                    val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
-                        vm.folderPicked(uri) {
-                            context.contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                        }
-                    }
-                    // The debug hook stands in for the system folder picker (the tests do not drive it); the test provider needs no kept access.
-                    val pickFolder = {
-                        val hook = container.folderPickOverride
-                        if (hook != null) vm.folderPicked(hook()) {} else folderPicker.launch(null)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { if (!vm.savePhotos()) pickFolder() },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("photo-save"),
-                        ) { Text("Save photos to folder") }
-                        if (vm.saveFolderName != null) TextButton(onClick = pickFolder, modifier = Modifier.heightIn(min = 48.dp).testTag("photo-save-change")) { Text("Change folder") }
-                    }
-                    vm.saveFolderName?.let { Text("Saves to: $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("photo-save-folder")) }
-                    vm.saveMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("photo-save-message")) }
                     vm.sheetMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("vehicle-sheet-message")) }
                 }
                 HorizontalDivider()

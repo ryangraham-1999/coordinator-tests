@@ -22,12 +22,6 @@ interface FileSharer {
     /** Several files at once (the car's photos, stage 7 design 4.8). */
     fun shareAll(files: List<File>, mime: String, onChosen: () -> Unit): Boolean
 
-    /**
-     * Sends [files] straight to the app [packageName] (OneDrive for the car's photos), with no share sheet in between. Returns false when that
-     * app is not on the phone, so the caller can fall back to [shareAll].
-     */
-    fun sendTo(packageName: String, files: List<File>, mime: String): Boolean = false
-
     /** Stops listening for a pick (the screen is gone). */
     fun close() {}
 }
@@ -59,17 +53,6 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
         }
     }
 
-    override fun sendTo(packageName: String, files: List<File>, mime: String): Boolean {
-        val send = sendIntent(context, files, mime).setPackage(packageName)
-        if (findActivity(context) == null) send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try {
-            context.startActivity(send)
-            true
-        } catch (e: ActivityNotFoundException) {
-            false
-        }
-    }
-
     override fun close() {
         receiver?.let { runCatching { context.unregisterReceiver(it) } }
         receiver = null
@@ -87,16 +70,6 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
          * screen landed on an empty stack of its own instead of on top of the app.
          */
         fun chooserIntent(context: Context, files: List<File>, mime: String, sender: android.content.IntentSender?): Intent {
-            val chooser = Intent.createChooser(sendIntent(context, files, mime), null, sender)
-            if (findActivity(context) == null) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return chooser
-        }
-
-        /** OneDrive's package name: "Share photos to OneDrive" goes straight to it when it is on the phone. */
-        const val ONEDRIVE = "com.microsoft.skydrive"
-
-        /** The `ACTION_SEND` / `ACTION_SEND_MULTIPLE` intent for [files]: `FileProvider` Uris in `EXTRA_STREAM` and `ClipData`, with read permission. */
-        fun sendIntent(context: Context, files: List<File>, mime: String): Intent {
             val uris = ArrayList(files.map { FileProvider.getUriForFile(context, authority(context), it) })
             val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
             else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris))
@@ -106,7 +79,9 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
                 uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
                 send.clipData = clip
             }
-            return send
+            val chooser = Intent.createChooser(send, null, sender)
+            if (findActivity(context) == null) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return chooser
         }
 
         /** The screen behind [context], unwrapping theme wrappers; null for the app context. */
