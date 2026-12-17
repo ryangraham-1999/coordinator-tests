@@ -22,6 +22,12 @@ interface FileSharer {
     /** Several files at once (the car's photos, stage 7 design 4.8). */
     fun shareAll(files: List<File>, mime: String, onChosen: () -> Unit): Boolean
 
+    /**
+     * Opens [file] straight in the app [packageName] ("Open in Excel", 17 Dec), or in any app that opens [mime] when that one is not on the
+     * phone. Returns false when no app can open it.
+     */
+    fun openIn(packageName: String, file: File, mime: String): Boolean
+
     /** Stops listening for a pick (the screen is gone). */
     fun close() {}
 }
@@ -53,6 +59,19 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
         }
     }
 
+    override fun openIn(packageName: String, file: File, mime: String): Boolean {
+        val view = viewIntent(context, file, mime)
+        for (intent in listOf(Intent(view).setPackage(packageName), view)) {
+            try {
+                context.startActivity(intent)
+                return true
+            } catch (e: ActivityNotFoundException) {
+                // not on the phone: try the next
+            }
+        }
+        return false
+    }
+
     override fun close() {
         receiver?.let { runCatching { context.unregisterReceiver(it) } }
         receiver = null
@@ -82,6 +101,20 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
             val chooser = Intent.createChooser(send, null, sender)
             if (findActivity(context) == null) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             return chooser
+        }
+
+        /** Microsoft Excel's package name: "Open in Excel" goes straight to it when it is on the phone. */
+        const val EXCEL = "com.microsoft.office.excel"
+
+        /**
+         * The "open this file" intent (`ACTION_VIEW`) for [file]: Excel takes a spreadsheet this way, not through the share menu (17 Dec: Excel
+         * was not in ryan's share menu). Read permission only; a new screen stack only when there is no screen behind [context].
+         */
+        fun viewIntent(context: Context, file: File, mime: String): Intent {
+            val uri = FileProvider.getUriForFile(context, authority(context), file)
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (findActivity(context) == null) view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return view
         }
 
         /** The screen behind [context], unwrapping theme wrappers; null for the app context. */

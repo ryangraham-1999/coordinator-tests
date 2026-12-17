@@ -139,6 +139,9 @@ object TestHooks {
         container.clipboardOverride = text
     }
 
+    /** The "Open in Excel" requests since [recordShare]: (app, file), oldest first. */
+    fun openedFiles(): List<Pair<String, java.io.File>> = (container.sharerOverride as? com.streamlinemyjob.inspect.export.RecordingSharer)?.opened.orEmpty()
+
     /** The files handed to the share sheet since [recordShare], oldest first. */
     fun sharedFiles(): List<java.io.File> = (container.sharerOverride as? com.streamlinemyjob.inspect.export.RecordingSharer)?.files.orEmpty()
 

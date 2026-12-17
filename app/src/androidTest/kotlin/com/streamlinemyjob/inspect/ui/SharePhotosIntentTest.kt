@@ -35,10 +35,10 @@ class SharePhotosIntentTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
     /** Catches the share sheet as the app starts it, keeping the intent, and stops it opening. */
-    private class SheetCatcher : Instrumentation.ActivityMonitor() {
+    private class SheetCatcher(private val action: String = Intent.ACTION_CHOOSER) : Instrumentation.ActivityMonitor() {
         @Volatile var caught: Intent? = null
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
-            if (intent.action != Intent.ACTION_CHOOSER) return null
+            if (intent.action != action) return null
             caught = Intent(intent)
             return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
         }
@@ -115,5 +115,30 @@ class SharePhotosIntentTest {
         val ctx = instrumentation.targetContext.applicationContext
         val chooser = AndroidFileSharer.chooserIntent(ctx, photos(2), "image/jpeg", null)
         assertTrue(chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    /** "Open in Excel": the real sharer opens the file in Excel by "open with" (ACTION_VIEW), readable, on top of the app. */
+    @Test
+    fun openInExcelStartsExcelWithTheFileReadable() {
+        val file = java.io.File(container.exportDir.apply { mkdirs() }, "Work sheet test.xlsx").apply { writeBytes(byteArrayOf(0x50, 0x4B, 3, 4)) }
+        val mime = com.streamlinemyjob.inspect.export.WorkSheetFile.MIME
+        val catcher = SheetCatcher(Intent.ACTION_VIEW)
+        instrumentation.addMonitor(catcher)
+        try {
+            launchHome().use { scenario ->
+                var opened = false
+                scenario.onActivity { activity -> opened = AndroidFileSharer(android.view.ContextThemeWrapper(activity, activity.theme)).openIn(AndroidFileSharer.EXCEL, file, mime) }
+                assertTrue(opened)
+            }
+        } finally {
+            instrumentation.removeMonitor(catcher)
+        }
+        val view = catcher.caught!!
+        assertEquals("com.microsoft.office.excel", view.`package`)
+        assertEquals(mime, view.type)
+        assertEquals(0, view.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+        assertTrue(view.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals("Work sheet test.xlsx", nameOf(view.data!!))
+        assertTrue(instrumentation.targetContext.contentResolver.openInputStream(view.data!!)!!.use { it.readBytes() }.contentEquals(file.readBytes()))
     }
 }
