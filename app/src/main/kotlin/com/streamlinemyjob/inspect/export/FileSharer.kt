@@ -26,16 +26,12 @@ interface FileSharer {
     fun close() {}
 }
 
-/** The real [FileSharer]: `ACTION_SEND` on a `FileProvider` Uri in a chooser whose result goes to a receiver registered while the screen is open. */
+/** The real [FileSharer]: `ACTION_SEND` (or `ACTION_SEND_MULTIPLE`) on `FileProvider` Uris in a chooser whose result goes to a receiver registered while the screen is open. */
 class AndroidFileSharer(private val context: Context) : FileSharer {
     private var receiver: BroadcastReceiver? = null
 
     override fun shareAll(files: List<File>, mime: String, onChosen: () -> Unit): Boolean {
         close()
-        val uris = ArrayList(files.map { FileProvider.getUriForFile(context, authority(context), it) })
-        val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
-        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris))
-            .setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val action = context.packageName + ".SHARE_CHOSEN"
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
@@ -49,7 +45,7 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         val pending = PendingIntent.getBroadcast(context, 0, Intent(action).setPackage(context.packageName), flags)
         return try {
-            context.startActivity(Intent.createChooser(send, null, pending.intentSender).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(chooserIntent(context, files, mime, pending.intentSender))
             true
         } catch (e: ActivityNotFoundException) {
             close()
@@ -64,5 +60,38 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
 
     companion object {
         fun authority(context: Context): String = context.packageName + ".files"
+
+        /**
+         * The share sheet intent for [files]. Each file goes in as a `FileProvider` Uri, both in `EXTRA_STREAM` and in the intent's `ClipData`,
+         * with read permission, so the picked app (OneDrive) can read every one of them.
+         *
+         * The sheet opens in the app's own screen stack when [context] is (or wraps) a screen. It opens in a new stack only when there is no
+         * screen to open it from. Opening it in a new stack from a screen made OneDrive show a black screen (17 Dec): OneDrive's upload
+         * screen landed on an empty stack of its own instead of on top of the app.
+         */
+        fun chooserIntent(context: Context, files: List<File>, mime: String, sender: android.content.IntentSender?): Intent {
+            val uris = ArrayList(files.map { FileProvider.getUriForFile(context, authority(context), it) })
+            val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+            else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris))
+                .setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (uris.isNotEmpty()) {
+                val clip = android.content.ClipData.newUri(context.contentResolver, files[0].name, uris[0])
+                uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+                send.clipData = clip
+            }
+            val chooser = Intent.createChooser(send, null, sender)
+            if (findActivity(context) == null) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return chooser
+        }
+
+        /** The screen behind [context], unwrapping theme wrappers; null for the app context. */
+        fun findActivity(context: Context): android.app.Activity? {
+            var c: Context? = context
+            while (c != null) {
+                if (c is android.app.Activity) return c
+                c = (c as? android.content.ContextWrapper)?.baseContext
+            }
+            return null
+        }
     }
 }
