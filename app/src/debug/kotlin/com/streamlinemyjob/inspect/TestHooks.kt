@@ -20,6 +20,7 @@ object TestHooks {
         useFolderPick(null)
         container.outsideOverride = null
         container.sharerOverride = null
+        container.photoSaveFolder = null
         container.clipboardOverride = null
         useCsvPick(null)
         useContactPick(null)
