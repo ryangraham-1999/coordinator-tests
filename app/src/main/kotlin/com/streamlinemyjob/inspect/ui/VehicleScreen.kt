@@ -152,7 +152,7 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
 
     /**
      * Share photos to OneDrive (design 4.8): copies every photo of the newest inspection to `cache/share-photos/<reg>/` as `<reg> 01.jpg`, `<reg> 02.jpg`...
-     * and gives them to the share sheet together. The folder is emptied first, so only this car's current photos are there.
+     * and sends them together straight to OneDrive (or to the share sheet when OneDrive is not on the phone). The folder is emptied first, so only this car's current photos are there.
      */
     fun sharePhotos(sharer: com.streamlinemyjob.inspect.export.FileSharer) {
         val v = vehicle ?: return
@@ -171,7 +171,9 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
             if (files.isEmpty()) {
                 sheetMessage = "No photos to share yet."
             } else {
-                sheetMessage = if (sharer.shareAll(files, "image/jpeg") {}) null else "No app could take the photos."
+                // Straight into OneDrive when it is on the phone (17 Dec: through the share sheet ryan landed in the Files app); otherwise the share sheet.
+                val sent = sharer.sendTo(com.streamlinemyjob.inspect.export.AndroidFileSharer.ONEDRIVE, files, "image/jpeg") || sharer.shareAll(files, "image/jpeg") {}
+                sheetMessage = if (sent) null else "No app could take the photos."
             }
         }
     }
