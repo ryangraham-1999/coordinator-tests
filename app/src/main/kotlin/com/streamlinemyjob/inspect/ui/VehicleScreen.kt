@@ -157,21 +157,52 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
     fun sharePhotos(sharer: com.streamlinemyjob.inspect.export.FileSharer) {
         val v = vehicle ?: return
         viewModelScope.launch {
-            val files = io {
-                val photos = container.repository().photosForNewestInspection(vehicleId)
-                val dir = java.io.File(container.sharePhotosDir, v.regKey)
-                dir.deleteRecursively()
-                dir.mkdirs()
-                photos.mapIndexed { i, p ->
-                    java.io.File(dir, "${v.regKey} ${"%02d".format(i + 1)}.jpg").also { f ->
-                        container.photoFolder.open(p.relPath).use { input -> f.outputStream().use { input.copyTo(it) } }
-                    }
-                }
-            }
+            val files = io { copyPhotos(v) }
             if (files.isEmpty()) {
                 sheetMessage = "No photos to share yet."
             } else {
                 sheetMessage = if (sharer.shareAll(files, "image/jpeg") {}) null else "No app could take the photos."
+            }
+        }
+    }
+
+    /** Copies the newest inspection's photos to `cache/share-photos/<reg>/` as `<reg> 01.jpg`...; the folder is emptied first. Blocks. */
+    private fun copyPhotos(v: Vehicle): List<java.io.File> {
+        val photos = container.repository().photosForNewestInspection(vehicleId)
+        val dir = java.io.File(container.sharePhotosDir, v.regKey)
+        dir.deleteRecursively()
+        dir.mkdirs()
+        return photos.mapIndexed { i, p ->
+            java.io.File(dir, "${v.regKey} ${"%02d".format(i + 1)}.jpg").also { f ->
+                container.photoFolder.open(p.relPath).use { input -> f.outputStream().use { input.copyTo(it) } }
+            }
+        }
+    }
+
+    /** What happened on the last "Save photos to phone", shown under the buttons (not an error). */
+    var saveMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** Save photos to phone (17 Dec): the newest inspection's photos into `Pictures/Coordinator/<reg>/` on the phone, for OneDrive's Upload to pick. */
+    fun savePhotosToPhone() {
+        val v = vehicle ?: return
+        viewModelScope.launch {
+            val saved = io {
+                val files = copyPhotos(v)
+                if (files.isEmpty()) 0
+                else try {
+                    com.streamlinemyjob.inspect.export.PhonePhotoSaver.save(container.appResolver, v.regKey, files)
+                } catch (e: java.io.IOException) {
+                    -1
+                }
+            }
+            when {
+                saved == 0 -> { saveMessage = null; sheetMessage = "No photos to save yet." }
+                saved < 0 -> { saveMessage = null; sheetMessage = "Couldn't save the photos on the phone." }
+                else -> {
+                    sheetMessage = null
+                    saveMessage = "Saved $saved photo${if (saved == 1) "" else "s"} to " + com.streamlinemyjob.inspect.export.PhonePhotoSaver.relativePath(v.regKey).trimEnd('/')
+                }
             }
         }
     }
@@ -288,6 +319,12 @@ fun VehicleScreen(
                             modifier = Modifier.heightIn(min = 48.dp).testTag("photo-share"),
                         ) { Text("Share photos to OneDrive") }
                     }
+                    // Save photos to phone (17 Dec): for OneDrive's + > Upload while its share screen is broken on the phone.
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = vm::savePhotosToPhone,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("photo-save-phone"),
+                    ) { Text("Save photos to phone") }
+                    vm.saveMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("photo-save-message")) }
                     vm.sheetMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("vehicle-sheet-message")) }
                 }
                 HorizontalDivider()

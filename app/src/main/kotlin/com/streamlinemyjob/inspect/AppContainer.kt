@@ -154,6 +154,9 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     /** Debug hook (stage 7 design 4.8): what "Paste link" reads when set, in place of the phone's clipboard (null = the real clipboard). */
     @Volatile var clipboardOverride: String? = null
 
+    /** The app's content resolver, for "Save photos to phone". */
+    val appResolver: android.content.ContentResolver get() = appContext.contentResolver
+
     /** Where the car's photos are copied to be shared: `cache/share-photos/` (design 4.8). */
     val sharePhotosDir: java.io.File get() = java.io.File(appContext.cacheDir, "share-photos")
 
