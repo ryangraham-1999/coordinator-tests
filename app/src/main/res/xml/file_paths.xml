@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- The work sheet export (stage 7 design 4.4) and, later, the photos shared to OneDrive (4.8). -->
+    <!-- The work sheet export (stage 7 design 4.4), shared or opened in Excel. -->
     <cache-path name="exports" path="exports/" />
-    <cache-path name="share-photos" path="share-photos/" />
 </paths>

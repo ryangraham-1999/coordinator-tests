@@ -123,90 +123,6 @@ class VehicleViewModel(private val container: AppContainer, private val vehicleI
         }
     }
 
-    /** Messages under the Work sheet block (stage 7 design 4.8): a link refused or nothing to paste, photos shared or none to share. */
-    var sheetMessage by mutableStateOf<String?>(null)
-        private set
-
-    /** Paste link: [text] is what the clipboard held. Only an `https://` address is kept; nothing on the clipboard leaves the link as it was. */
-    fun pasteLink(text: String?) {
-        if (text.isNullOrBlank()) {
-            sheetMessage = "Nothing to paste. Copy the link in OneDrive first."
-            return
-        }
-        viewModelScope.launch {
-            when (val result = io { container.repository().setPhotoLink(vehicleId, text) }) {
-                is Ok -> sheetMessage = null
-                is Refused -> sheetMessage = Messages.forCode(result.code, result.detail)
-            }
-            vehicle = io { container.repository().vehicle(vehicleId) }
-        }
-    }
-
-    fun clearLink() {
-        viewModelScope.launch {
-            io { container.repository().setPhotoLink(vehicleId, null) }
-            sheetMessage = null
-            vehicle = io { container.repository().vehicle(vehicleId) }
-        }
-    }
-
-    /**
-     * Share photos to OneDrive (design 4.8): copies every photo of the newest inspection to `cache/share-photos/<reg>/` as `<reg> 01.jpg`, `<reg> 02.jpg`...
-     * and gives them to the share sheet together. The folder is emptied first, so only this car's current photos are there.
-     */
-    fun sharePhotos(sharer: com.streamlinemyjob.inspect.export.FileSharer) {
-        val v = vehicle ?: return
-        viewModelScope.launch {
-            val files = io { copyPhotos(v) }
-            if (files.isEmpty()) {
-                sheetMessage = "No photos to share yet."
-            } else {
-                sheetMessage = if (sharer.shareAll(files, "image/jpeg") {}) null else "No app could take the photos."
-            }
-        }
-    }
-
-    /** Copies the newest inspection's photos to `cache/share-photos/<reg>/` as `<reg> 01.jpg`...; the folder is emptied first. Blocks. */
-    private fun copyPhotos(v: Vehicle): List<java.io.File> {
-        val photos = container.repository().photosForNewestInspection(vehicleId)
-        val dir = java.io.File(container.sharePhotosDir, v.regKey)
-        dir.deleteRecursively()
-        dir.mkdirs()
-        return photos.mapIndexed { i, p ->
-            java.io.File(dir, "${v.regKey} ${"%02d".format(i + 1)}.jpg").also { f ->
-                container.photoFolder.open(p.relPath).use { input -> f.outputStream().use { input.copyTo(it) } }
-            }
-        }
-    }
-
-    /** What happened on the last "Save photos to phone", shown under the buttons (not an error). */
-    var saveMessage by mutableStateOf<String?>(null)
-        private set
-
-    /** Save photos to phone (17 Dec): the newest inspection's photos into `Pictures/Coordinator/<reg>/` on the phone, for OneDrive's Upload to pick. */
-    fun savePhotosToPhone() {
-        val v = vehicle ?: return
-        viewModelScope.launch {
-            val saved = io {
-                val files = copyPhotos(v)
-                if (files.isEmpty()) 0
-                else try {
-                    com.streamlinemyjob.inspect.export.PhonePhotoSaver.save(container.appResolver, v.regKey, files)
-                } catch (e: java.io.IOException) {
-                    -1
-                }
-            }
-            when {
-                saved == 0 -> { saveMessage = null; sheetMessage = "No photos to save yet." }
-                saved < 0 -> { saveMessage = null; sheetMessage = "Couldn't save the photos on the phone." }
-                else -> {
-                    sheetMessage = null
-                    saveMessage = "Saved $saved photo${if (saved == 1) "" else "s"} to " + com.streamlinemyjob.inspect.export.PhonePhotoSaver.relativePath(v.regKey).trimEnd('/')
-                }
-            }
-        }
-    }
-
     fun addNote() {
         val typed = noteText
         viewModelScope.launch {
@@ -293,39 +209,6 @@ fun VehicleScreen(
                     Text(Dates.format(Dates.fromStored(inspection.date)), style = MaterialTheme.typography.titleMedium)
                     Text(Mileage.format(inspection.mileage), style = MaterialTheme.typography.bodyMedium)
                     vm.typeNames[inspection.typeId]?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("inspection-type:${inspection.id}")) }
-                }
-                HorizontalDivider()
-            }
-            item(key = "work-sheet") {
-                val context = androidx.compose.ui.platform.LocalContext.current
-                val sharer = androidx.compose.runtime.remember(context) { container.sharer(context) }
-                androidx.compose.runtime.DisposableEffect(sharer) { onDispose { sharer.close() } }
-                val link = vm.vehicle?.photoLink
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Text("Work sheet", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Photo link: " + (link ?: "none yet"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp).testTag("vehicle-photo-link"),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { vm.pasteLink(clipboardText(container, context)) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("photo-link-paste"),
-                        ) { Text("Paste link") }
-                        if (link != null) TextButton(onClick = vm::clearLink, modifier = Modifier.heightIn(min = 48.dp).testTag("photo-link-clear")) { Text("Clear") }
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { vm.sharePhotos(sharer) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("photo-share"),
-                        ) { Text("Share photos to OneDrive") }
-                    }
-                    // Save photos to phone (17 Dec): for OneDrive's + > Upload while its share screen is broken on the phone.
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = vm::savePhotosToPhone,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("photo-save-phone"),
-                    ) { Text("Save photos to phone") }
-                    vm.saveMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("photo-save-message")) }
-                    vm.sheetMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("vehicle-sheet-message")) }
                 }
                 HorizontalDivider()
             }

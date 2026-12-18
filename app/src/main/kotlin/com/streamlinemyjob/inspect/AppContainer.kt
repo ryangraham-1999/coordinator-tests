@@ -151,15 +151,6 @@ class AppContainer(context: Context, private val clock: Clock = Clock.systemDefa
     fun sharer(context: Context): com.streamlinemyjob.inspect.export.FileSharer =
         sharerOverride ?: com.streamlinemyjob.inspect.export.AndroidFileSharer(context)
 
-    /** Debug hook (stage 7 design 4.8): what "Paste link" reads when set, in place of the phone's clipboard (null = the real clipboard). */
-    @Volatile var clipboardOverride: String? = null
-
-    /** The app's content resolver, for "Save photos to phone". */
-    val appResolver: android.content.ContentResolver get() = appContext.contentResolver
-
-    /** Where the car's photos are copied to be shared: `cache/share-photos/` (design 4.8). */
-    val sharePhotosDir: java.io.File get() = java.io.File(appContext.cacheDir, "share-photos")
-
     /** Where export files are kept: `cache/exports/` (design 4.4). */
     val exportDir: java.io.File get() = com.streamlinemyjob.inspect.export.WorkSheetFile.dir(appContext.cacheDir)
 

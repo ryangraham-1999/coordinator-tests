@@ -25,8 +25,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * S7.7 (designs/stage-7-work-sheet-export.md 4.8, 4.8a, build step e): the car screen's Work sheet block. A good and a bad link are pasted, the photos go to a
- * test share sheet (every photo file), the export row carries the link, and the alloy finish changes column I.
+ * S7.7 (designs/stage-7-work-sheet-export.md 4.8a, build step e): the alloy finish is set on the wheels step and changes column I. The car screen's
+ * Work sheet section (photo link and photo sharing) was taken out on 18 Dec at ryan's ask; the export's Photo Link column stays, blank.
  */
 @RunWith(AndroidJUnit4::class)
 class WorkSheetCarTest {
@@ -57,7 +57,8 @@ class WorkSheetCarTest {
         launchHome()
         compose.waitForTag("home-tile:cars")
         instrumentation.runOnMainSync { TestHooks.nav()!!.navigate(Routes.vehicle(v)) }
-        scrollTo("vehicle-photo-link")
+        compose.waitForTag("vehicle-scroll")
+        compose.waitForIdle()
     }
 
     private fun scrollTo(tag: String) {
@@ -65,40 +66,16 @@ class WorkSheetCarTest {
         compose.waitForTag(tag)
     }
 
+    /** ryan, 18 Dec: the car screen's Work sheet section (photo link, Paste link, Share photos) is gone. */
     @Test
-    fun aGoodLinkIsKeptABadOneRefusedAndTheRowCarriesTheLink() {
-        val v = carWithPhotos("link")
+    fun theCarScreenHasNoWorkSheetSection() {
+        val v = carWithPhotos("nosection")
         openCar(v)
-        for (bad in listOf("ftp://x", "hello")) {
-            TestHooks.setClipboard(bad)
-            scrollTo("photo-link-paste")
-            compose.activate("photo-link-paste")
-            compose.waitLabelled("refused $bad") { runCatching { compose.onNodeWithTag("vehicle-sheet-message").assertTextContains("Not a web link"); true }.getOrDefault(false) }
-            assertNull(repo.vehicle(v)!!.photoLink)
+        // The notes come straight after where the section was, so scrolling to them brings that part of the screen into view.
+        scrollTo("vehicle-note-input")
+        for (tag in listOf("vehicle-photo-link", "photo-link-paste", "photo-share", "photo-save-phone")) {
+            assertEquals(tag, 0, compose.onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().size)
         }
-        TestHooks.setClipboard("https://1drv.ms/f/s!AbCdEf")
-        scrollTo("photo-link-paste")
-        compose.activate("photo-link-paste")
-        compose.waitLabelled("link kept") { repo.vehicle(v)!!.photoLink == "https://1drv.ms/f/s!AbCdEf" }
-        compose.onNodeWithTag("vehicle-photo-link").assertTextContains("https://1drv.ms/f/s!AbCdEf", substring = true)
-        val row = WorkSheet.buildRow(repo.sheetCar(v)!!, repo.workSheetRules())
-        assertEquals("https://1drv.ms/f/s!AbCdEf", row.cells[WorkSheet.PHOTO_LINK_INDEX])
-        scrollTo("photo-link-clear")
-        compose.activate("photo-link-clear")
-        compose.waitLabelled("link cleared") { repo.vehicle(v)!!.photoLink == null }
-    }
-
-    @Test
-    fun sharePhotosGivesTheShareSheetEveryPhotoFile() {
-        val v = carWithPhotos("share")
-        TestHooks.recordShare(picks = true)
-        openCar(v)
-        scrollTo("photo-share")
-        compose.activate("photo-share")
-        compose.waitLabelled("photos shared") { TestHooks.sharedFiles().size == 3 }
-        val names = TestHooks.sharedFiles().map { it.name }
-        assertEquals(listOf("ZZ33CCC 01.jpg", "ZZ33CCC 02.jpg", "ZZ33CCC 03.jpg"), names)
-        assertTrue(TestHooks.sharedFiles().all { it.length() > 0 })
     }
 
     @Test

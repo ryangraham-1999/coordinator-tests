@@ -45,7 +45,7 @@ class SharePhotosIntentTest {
     }
 
     private fun photos(n: Int): List<File> {
-        val dir = File(container.sharePhotosDir, "ZZ44DDD").apply { deleteRecursively(); mkdirs() }
+        val dir = File(container.exportDir, "ZZ44DDD").apply { deleteRecursively(); mkdirs() }
         return (1..n).map { i -> File(dir, "ZZ44DDD %02d.jpg".format(i)).apply { writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), i.toByte())) } }
     }
 
