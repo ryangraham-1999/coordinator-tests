@@ -1,6 +1,7 @@
 package com.streamlinemyjob.inspect.ui
 
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -93,6 +94,10 @@ class WorkSheetCarTest {
             compose.waitLabelled("DC set") { repo.vehicle(v)!!.alloyFinish == "DC" }
             compose.activate("alloy-finish:SIL")
             compose.waitLabelled("SIL set") { repo.vehicle(v)!!.alloyFinish == "SIL" }
+            // The second tap clears only if the screen already shows Silver picked: wait for the screen, not just the database (this raced on 17 and 18 Dec).
+            compose.waitLabelled("SIL shown picked") {
+                runCatching { compose.onNodeWithTag("alloy-finish:SIL").assertIsSelected(); true }.getOrDefault(false)
+            }
             compose.activate("alloy-finish:SIL")
             compose.waitLabelled("finish cleared") { repo.vehicle(v)!!.alloyFinish == null }
         }
