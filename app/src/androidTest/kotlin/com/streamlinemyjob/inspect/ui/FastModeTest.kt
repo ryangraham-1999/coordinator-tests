@@ -225,6 +225,24 @@ class FastModeTest {
     }
 
     @Test
+    fun aStepWhoseOnlyListHasNoPartsSaysSoAndOffersNoAddFinding() {
+        val w = setUp("emptylist")
+        val repo = container.repository()
+        // Every other list goes to Interior; Wheels gets one switched-on list that has no part at all.
+        for (l in repo.fastConfig().lists.filter { it.role == Role.AREA }) repo.setFastListStep(l.id, FastStep.INTERIOR.code)
+        val empty = (repo.addList(Role.AREA, "Empty list") as com.streamlinemyjob.inspect.data.Ok).value
+        repo.setFastListStep(empty, FastStep.WHEELS.code)
+        repo.setFastListOn(empty, true)
+        assertEquals(false, FastStep.WHEELS in stepsWithButtons())
+        launchHome().use {
+            openFast(w, FastTab.WHEELS)
+            compose.waitForTag("fast-no-lists")
+            assertEquals(0, count("fast-add"))
+            assertEquals(0, count("fast-nothing"))
+        }
+    }
+
+    @Test
     fun aStepWithNoAreaListSaysSoAndOffersOnlyNext() {
         val w = setUp("empty")
         val repo = container.repository()

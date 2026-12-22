@@ -1,6 +1,7 @@
 package com.streamlinemyjob.inspect.ui
 
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -77,6 +78,37 @@ class WorkSheetScreenTest {
         assertTrue(files[0].name.matches(Regex("Work sheet \\d\\d-[A-Z][a-z]{2} \\d\\d-\\d\\d\\.xlsx")))
         assertTrue(files[0].length() > 0)
         compose.waitForTag("sheet-message")
+    }
+
+    @Test
+    fun openInExcelOpensTheFileInExcelAndMarksTheCars() {
+        val (a, b) = twoCars("excel")
+        TestHooks.recordShare(picks = true)
+        openScreen()
+        compose.onNodeWithTag("sheet-excel").assertIsNotEnabled()
+        compose.activate("sheet-tick:$a")
+        compose.activate("sheet-tick:$b")
+        compose.onNodeWithTag("sheet-excel").assertIsEnabled()
+        compose.activate("sheet-excel")
+        compose.waitLabelled("both marked") { states()[a] is ExportState.Exported && states()[b] is ExportState.Exported }
+        val opened = TestHooks.openedFiles()
+        assertEquals(1, opened.size)
+        assertEquals("com.microsoft.office.excel", opened[0].first)
+        assertTrue(opened[0].second.name.endsWith(".xlsx") && opened[0].second.length() > 0)
+        assertEquals(0, TestHooks.sharedFiles().size)
+    }
+
+    @Test
+    fun openInExcelWithNoAppMarksNothingAndSaysSo() {
+        val (a, _) = twoCars("noexcel")
+        TestHooks.recordShare(picks = false)
+        openScreen()
+        compose.activate("sheet-tick:$a")
+        compose.activate("sheet-excel")
+        compose.waitLabelled("message") {
+            runCatching { compose.onNodeWithTag("sheet-message").assertTextContains("Install Excel", substring = true); true }.getOrDefault(false)
+        }
+        assertTrue(states()[a] == ExportState.NotExported)
     }
 
     @Test

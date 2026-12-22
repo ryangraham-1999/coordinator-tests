@@ -21,4 +21,13 @@ class RecordingSharer(private val picks: Boolean) : FileSharer {
         if (picks) onChosen()
         return true
     }
+
+    /** One entry per "Open in Excel": the app asked for and the file. */
+    val opened: List<Pair<String, File>> get() = synchronized(seen3) { seen3.toList() }
+    private val seen3 = java.util.Collections.synchronizedList(ArrayList<Pair<String, File>>())
+
+    override fun openIn(packageName: String, file: File, mime: String): Boolean {
+        seen3 += packageName to file
+        return picks
+    }
 }

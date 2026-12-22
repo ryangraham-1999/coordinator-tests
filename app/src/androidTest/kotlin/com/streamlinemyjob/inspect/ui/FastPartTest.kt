@@ -67,6 +67,11 @@ class FastPartTest {
             val list = (repo.addList(Role.AREA, "Extra list ${made++}") as com.streamlinemyjob.inspect.data.Ok).value
             repo.addValue(list, "Extra part")
         }
+        // A generated seed may also give an area list no live value; every list the tests use needs a button.
+        repo.fastConfig().let { c ->
+            c.lists.filter { it.role == Role.AREA && !it.removed && c.values.none { v -> v.listId == it.id && !v.removed } }
+                .forEach { repo.addValue(it.id, "Extra part") }
+        }
         repo.fastConfig().lists.filter { it.role == Role.AREA && !it.removed }.sortedBy { it.position }.forEachIndexed { i, l ->
             repo.setFastListStep(l.id, place(w, l.id, i)?.code)
             repo.setFastListOn(l.id, i !in off)

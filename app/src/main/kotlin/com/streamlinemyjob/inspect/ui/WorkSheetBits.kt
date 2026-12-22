@@ -1,7 +1,5 @@
 package com.streamlinemyjob.inspect.ui
 
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.streamlinemyjob.inspect.AppContainer
 import com.streamlinemyjob.inspect.core.AlloyFinish
 
 /**
@@ -35,11 +32,4 @@ fun AlloyFinishRow(selected: AlloyFinish?, onPick: (AlloyFinish?) -> Unit) {
             )
         }
     }
-}
-
-/** What "Paste link" reads: the debug hook's text when set, else the first item on the phone's clipboard. Null when there is nothing. */
-fun clipboardText(container: AppContainer, context: Context): String? {
-    container.clipboardOverride?.let { return it }
-    val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip ?: return null
-    return if (clip.itemCount == 0) null else clip.getItemAt(0).coerceToText(context)?.toString()
 }

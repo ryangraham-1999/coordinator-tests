@@ -72,8 +72,11 @@ class WorkSheetViewModel(private val container: AppContainer) : ViewModel() {
         ticked = emptySet()
     }
 
-    /** Builds the rows as they are now, writes the file and hands it to [sharer]; the marks are written when an app is picked. */
-    fun makeFile(sharer: FileSharer) {
+    /**
+     * Builds the rows as they are now, writes the file and hands it to [sharer]. Through the share menu ([toExcel] false) the marks are written
+     * when an app is picked; "Open in Excel" ([toExcel] true) writes them as soon as Excel (or another spreadsheet app) has been opened.
+     */
+    fun makeFile(sharer: FileSharer, toExcel: Boolean = false) {
         val ids = ticked
         if (ids.isEmpty()) return
         viewModelScope.launch {
@@ -82,16 +85,22 @@ class WorkSheetViewModel(private val container: AppContainer) : ViewModel() {
                 val rows = container.repository().workSheetRowsFor(ids)
                 WorkSheetFile.write(container.exportDir, rows.map { it.second }, container.now()) to rows
             }
-            val opened = sharer.share(file, WorkSheetFile.MIME) {
+            val mark: () -> Unit = {
                 viewModelScope.launch {
                     val hashes = rows.associate { it.first to it.second.hash }
                     val n = (io { container.repository().markExported(hashes) } as? Ok)?.value ?: 0
-                    message = "Shared $n " + if (n == 1) "car" else "cars"
+                    message = (if (toExcel) "Opened " else "Shared ") + "$n " + if (n == 1) "car" else "cars"
                     ticked = emptySet()
                     entries = io { container.repository().workSheetEntries() }
                 }
             }
-            if (!opened) message = "No app could take the file."
+            if (toExcel) {
+                if (sharer.openIn(com.streamlinemyjob.inspect.export.AndroidFileSharer.EXCEL, file, WorkSheetFile.MIME)) mark()
+                else message = "No app on the phone can open the file. Install Excel from the Play Store."
+            } else {
+                val opened = sharer.share(file, WorkSheetFile.MIME, mark)
+                if (!opened) message = "No app could take the file."
+            }
         }
     }
 }
@@ -114,6 +123,12 @@ fun WorkSheetScreen(container: AppContainer) {
             Button(onClick = vm::tickChanged, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sheet-tick-changed")) { Text("Tick changed since last export") }
             OutlinedButton(onClick = vm::clear, modifier = Modifier.heightIn(min = 48.dp).testTag("sheet-clear")) { Text("Clear ticks") }
         }
+        // Open in Excel (17 Dec): Excel takes a file through "open", not through the share menu.
+        Button(
+            onClick = { vm.makeFile(sharer, toExcel = true) },
+            enabled = n > 0,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sheet-excel"),
+        ) { Text("Open in Excel ($n ${if (n == 1) "car" else "cars"})") }
         vm.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp).testTag("sheet-message")) }
         if (entries.isEmpty()) {
             Text("No cars with an inspection yet.", modifier = Modifier.testTag("sheet-empty"))

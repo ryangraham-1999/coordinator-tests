@@ -138,6 +138,17 @@ class Repository(
         if (vehicles.delete(id) == 0) Refused(RepoCodes.NOT_FOUND, id) else Ok(id)
     }
 
+    /** Deletes several vehicles in one go (Cars list selection); each goes with its inspections, findings and photos. Ones already gone are skipped. */
+    fun deleteVehicles(ids: Collection<String>): Result<Int> = writeRemovingFiles({ ids.flatMap { photos.pathsOfVehicle(it) } }) {
+        Ok(ids.count { vehicles.delete(it) > 0 })
+    }
+
+    /** What [deleteVehicles] would remove: the sums of [countsForVehicle]. */
+    fun countsForVehicles(ids: Collection<String>): VehicleCounts {
+        val all = ids.map { countsForVehicle(it) }
+        return VehicleCounts(all.sumOf { it.inspections }, all.sumOf { it.findings }, all.sumOf { it.photos })
+    }
+
     /** What [deleteVehicle] would remove, for the screen to show first. */
     fun countsForVehicle(id: String): VehicleCounts =
         VehicleCounts(inspections.countForVehicle(id), findings.countForVehicle(id), photos.countForVehicle(id))

@@ -20,7 +20,6 @@ object TestHooks {
         useFolderPick(null)
         container.outsideOverride = null
         container.sharerOverride = null
-        container.clipboardOverride = null
         useCsvPick(null)
         useContactPick(null)
         useLogoPick(null)
@@ -134,10 +133,8 @@ object TestHooks {
         container.sharerOverride = com.streamlinemyjob.inspect.export.RecordingSharer(picks)
     }
 
-    /** What "Paste link" reads instead of the phone's clipboard (stage 7 design 4.8). */
-    fun setClipboard(text: String?) {
-        container.clipboardOverride = text
-    }
+    /** The "Open in Excel" requests since [recordShare]: (app, file), oldest first. */
+    fun openedFiles(): List<Pair<String, java.io.File>> = (container.sharerOverride as? com.streamlinemyjob.inspect.export.RecordingSharer)?.opened.orEmpty()
 
     /** The files handed to the share sheet since [recordShare], oldest first. */
     fun sharedFiles(): List<java.io.File> = (container.sharerOverride as? com.streamlinemyjob.inspect.export.RecordingSharer)?.files.orEmpty()
