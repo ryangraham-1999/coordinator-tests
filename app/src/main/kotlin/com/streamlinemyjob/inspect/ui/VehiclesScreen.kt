@@ -4,7 +4,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import com.streamlinemyjob.inspect.ui.theme.Plate
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.streamlinemyjob.inspect.core.DeleteText
+import com.streamlinemyjob.inspect.data.VehicleCounts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +61,43 @@ class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
     var settledQuery by mutableStateOf<String?>(null)
         private set
 
+    /** Ids of the cars ticked by holding a row; empty means the list is in its normal (tap to open) state. */
+    var selected by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Set while the "Delete N cars?" question is showing: what the deletion would remove. */
+    var deleteCounts by mutableStateOf<VehicleCounts?>(null)
+        private set
+
+    val selecting: Boolean get() = selected.isNotEmpty()
+
+    fun toggle(id: String) {
+        selected = if (id in selected) selected - id else selected + id
+    }
+
+    fun clearSelection() {
+        selected = emptySet()
+    }
+
+    fun askDelete() {
+        val ids = selected
+        viewModelScope.launch { deleteCounts = io { container.repository().countsForVehicles(ids) } }
+    }
+
+    fun cancelDelete() {
+        deleteCounts = null
+    }
+
+    fun deleteSelected() {
+        val ids = selected
+        viewModelScope.launch {
+            io { container.repository().deleteVehicles(ids) }
+            deleteCounts = null
+            selected = emptySet()
+            load()
+        }
+    }
+
     private var loading: Job? = null
 
     fun search(text: String) {
@@ -73,6 +116,7 @@ class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             rows = found
+            selected = selected.filter { id -> found.any { it.id == id } }.toSet()
             val reg = Reg.check(q)
             addFromSearch = if (found.isEmpty() && q.isNotBlank() && reg is Reg.Ok) reg.display else null
             settledQuery = q
@@ -92,6 +136,7 @@ class VehiclesViewModel(private val container: AppContainer) : ViewModel() {
 fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVehicle: () -> Unit) {
     val vm: VehiclesViewModel = viewModel { VehiclesViewModel(container) }
     LaunchedEffect(Unit) { vm.load() }
+    BackHandler(enabled = vm.selecting) { vm.clearSelection() }
     ScreenFrame(title = "Cars") {
         OutlinedTextField(
             value = vm.query,
@@ -101,7 +146,21 @@ fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVe
             keyboardOptions = RegKeyboard,
             modifier = Modifier.fillMaxWidth().testTag("vehicle-search"),
         )
-        Button(onClick = newVehicle, modifier = Modifier.padding(vertical = 8.dp).testTag("vehicle-new")) { Text("New car") }
+        if (vm.selecting) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(
+                    "${vm.selected.size} selected",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f).testTag("vehicle-selected-count"),
+                )
+                TextButton(onClick = vm::clearSelection, modifier = Modifier.testTag("vehicle-select-cancel")) { Text("Cancel") }
+                TextButton(onClick = vm::askDelete, modifier = Modifier.testTag("vehicle-select-delete")) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        } else {
+            Button(onClick = newVehicle, modifier = Modifier.padding(vertical = 8.dp).testTag("vehicle-new")) { Text("New car") }
+        }
         LazyColumn(Modifier.fillMaxWidth()) {
             vm.addFromSearch?.let { reg ->
                 item(key = "add-from-search") {
@@ -124,8 +183,22 @@ fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVe
                 }
             }
             items(vm.rows, key = { it.id }) { row ->
-                TapRow(onClick = { openVehicle(row.id) }, modifier = Modifier.testTag("vehicle-row:${row.id}")) {
+                val ticked = row.id in vm.selected
+                TapRow(
+                    onClick = { if (vm.selecting) vm.toggle(row.id) else openVehicle(row.id) },
+                    onLongClick = { vm.toggle(row.id) },
+                    modifier = Modifier
+                        .then(if (ticked) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)) else Modifier)
+                        .testTag("vehicle-row:${row.id}"),
+                ) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        if (vm.selecting) {
+                            Text(
+                                if (ticked) "\u2611" else "\u2610",
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(end = 12.dp).testTag(if (ticked) "vehicle-ticked:${row.id}" else "vehicle-unticked:${row.id}"),
+                            )
+                        }
                         Plate(row.regDisplay)
                         Text(
                             row.latest?.let { Dates.format(it) } ?: "No inspections",
@@ -137,5 +210,14 @@ fun VehiclesScreen(container: AppContainer, openVehicle: (String) -> Unit, newVe
                 HorizontalDivider()
             }
         }
+    }
+    vm.deleteCounts?.let { counts ->
+        AlertDialog(
+            onDismissRequest = vm::cancelDelete,
+            title = { Text(DeleteText.vehiclesTitle(vm.selected.size)) },
+            text = { Text(DeleteText.vehicleBody(counts.inspections, counts.findings, counts.photos), modifier = Modifier.testTag("delete-text")) },
+            confirmButton = { TextButton(onClick = vm::deleteSelected, modifier = Modifier.testTag("confirm")) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = vm::cancelDelete, modifier = Modifier.testTag("cancel")) { Text("Cancel") } },
+        )
     }
 }

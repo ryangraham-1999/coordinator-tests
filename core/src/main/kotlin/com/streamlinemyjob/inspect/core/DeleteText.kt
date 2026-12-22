@@ -14,6 +14,9 @@ object DeleteText {
     /** Car (T12): "Delete this car?" with the text "This deletes <i> inspections, <f> findings and <p> photos." (or "... <i> inspections and <f> findings."). */
     const val VEHICLE_TITLE = "Delete this car?"
 
+    /** Several cars at once (Cars list, hold to select): "Delete 3 cars?"; the body is [vehicleBody] over all of them. */
+    fun vehiclesTitle(n: Int): String = "Delete ${count(n, "car", "cars")}?"
+
     fun vehicleBody(inspections: Int, findings: Int, photos: Int): String {
         val i = count(inspections, "inspection", "inspections")
         val f = count(findings, "finding", "findings")
